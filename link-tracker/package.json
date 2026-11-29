@@ -1,0 +1,13 @@
+{
+  "name": "link-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Link theo dõi IP + thiết bị, redirect 302",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ua-parser-js": "^1.0.39"
+  }
+}
