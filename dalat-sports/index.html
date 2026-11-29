@@ -12,6 +12,32 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;1,700;1,800&family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
+
+  <!-- ===== Umami Analytics (tự host) =====
+       Sau khi dựng server Umami (xem analytics-umami/README.md), điền 2 giá trị:
+         url        : địa chỉ server Umami của anh, ví dụ https://analytics.tenanh.com
+         websiteId  : mã website Umami cấp khi thêm web (dạng UUID)
+       Chưa điền → analytics tự tắt, web vẫn chạy bình thường. -->
+  <script>window.__UMAMI = { url: '', websiteId: '' };</script>
+  <script>
+  (function () {
+    var c = window.__UMAMI || {};
+    if (!c.url || !c.websiteId) return;                 // chưa cấu hình → bỏ qua
+    var s = document.createElement('script');
+    s.defer = true;
+    s.src = c.url.replace(/\/+$/, '') + '/script.js';
+    s.setAttribute('data-website-id', c.websiteId);
+    s.setAttribute('data-auto-track', 'true');
+    s.setAttribute('data-do-not-track', 'true');        // tôn trọng "Do Not Track" của trình duyệt
+    document.head.appendChild(s);
+    // App dùng hash routing (#/vdv ...) → gửi lượt xem mỗi khi đổi route
+    addEventListener('hashchange', function () {
+      if (window.umami) umami.track(function (p) {
+        return Object.assign({}, p, { url: location.pathname + location.hash });
+      });
+    });
+  })();
+  </script>
 </head>
 <body>
   <div class="app">
@@ -30,7 +56,7 @@
       </nav>
       <div class="foot">
         <div style="font-weight:700;letter-spacing:1px;text-transform:uppercase">Giao diện</div>
-        <div class="themes"><button data-theme-set="volt" title="Neon Đêm">Neon</button><button data-theme-set="blaze" title="Bùng Cháy">Blaze</button><button data-theme-set="dalat" title="Xanh Đà Lạt">Đà Lạt</button></div>Nguồn: <span id="src"></span><br>Dữ liệu lưu trên trình duyệt này</div>
+        <div class="themes"><button data-theme-set="volt" title="Neon Đêm">Neon</button><button data-theme-set="blaze" title="Bùng Cháy">Blaze</button><button data-theme-set="dalat" title="Xanh Đà Lạt">Đà Lạt</button></div>Nguồn: <span id="src"></span><br>Dữ liệu lưu trên trình duyệt này<br><span style="opacity:.75">Trang có thống kê truy cập ẩn danh (không dùng cookie).</span></div>
     </aside>
     <main class="main">
       <header class="topbar">
@@ -39,6 +65,7 @@
         <label class="search">🔎<input id="q" type="search" placeholder="Tìm VĐV, HLV, mã, đội… (không dấu được)" autocomplete="off"></label>
       </header>
       <div class="content" id="content"></div>
+      <footer class="appfoot">Trang có thống kê truy cập ẩn danh · không dùng cookie</footer>
     </main>
   </div>
   <nav class="bottom-nav">

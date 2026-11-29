@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: link-tracker
+    runtime: node
+    plan: free
+    rootDir: link-tracker
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: ADMIN_USER
+        sync: false
+      - key: ADMIN_PASS
+        sync: false
+      - key: DEFAULT_TARGET
+        value: https://facebook.com
