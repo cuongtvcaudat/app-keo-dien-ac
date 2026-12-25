@@ -23,17 +23,38 @@ public final class NameMatcher {
                 .replaceAll("[^\\p{L}]+", " ").trim();
     }
 
-    public static Result parse(String heard, String wake, List<Contact> contacts) {
-        String t = " " + norm(heard.replace("[unk]", " ")) + " ";
-        String w = " " + norm(wake) + " ";
-        int i = w.trim().isEmpty() ? -1 : t.lastIndexOf(w);
-        if (i < 0) return new Result(false, "", Collections.emptyList());
-        String rest = t.substring(i + w.length() - 1);
-        String who;
-        if (rest.startsWith(" gọi cho ")) who = rest.substring(9).trim();
-        else if (rest.startsWith(" gọi ")) who = rest.substring(5).trim();
-        else return new Result(false, "", Collections.emptyList());
+    /** armed = vừa nghe tên gọi ở câu trước, nên câu này chỉ cần "gọi cho ...". */
+    public static Result parse(String heard, String wake, List<Contact> contacts, boolean armed) {
+        Result no = new Result(false, "", Collections.emptyList());
+        List<String> t = words(heard), w = words(wake);
+        int g = t.lastIndexOf("gọi");
+        if (g < 0 || w.isEmpty()) return no;
+        if (!armed && !endsWith(t.subList(0, g), w)) return no;
+        int from = g + 1;
+        if (from < t.size() && t.get(from).equals("cho")) from++;
+        String who = String.join(" ", t.subList(from, t.size()));
         return new Result(true, who, find(who, contacts));
+    }
+
+    /** Câu vừa nghe kết thúc bằng tên gọi, tức là người nói đang ngắt hơi trước khi ra lệnh. */
+    public static boolean endsWithWake(String heard, String wake) {
+        List<String> w = words(wake);
+        return !w.isEmpty() && endsWith(words(heard), w);
+    }
+
+    private static List<String> words(String s) {
+        String n = norm(s.replace("[unk]", " "));
+        return n.isEmpty() ? Collections.emptyList() : Arrays.asList(n.split(" "));
+    }
+
+    /** Tên gọi nằm ở cuối đoạn; tên từ 3 tiếng trở lên được phép nghe sót một tiếng. */
+    private static boolean endsWith(List<String> t, List<String> w) {
+        List<String> tail = t.subList(Math.max(0, t.size() - w.size() - 1), t.size());
+        int need = w.size() >= 3 ? w.size() - 1 : w.size();
+        int[][] d = new int[tail.size() + 1][w.size() + 1];
+        for (int a = 1; a <= tail.size(); a++) for (int b = 1; b <= w.size(); b++)
+            d[a][b] = tail.get(a - 1).equals(w.get(b - 1)) ? d[a - 1][b - 1] + 1 : Math.max(d[a - 1][b], d[a][b - 1]);
+        return d[tail.size()][w.size()] >= need;
     }
 
     /** Khớp trọn tên được ưu tiên; sau đó mới tới tên có chứa phần đã nói. */

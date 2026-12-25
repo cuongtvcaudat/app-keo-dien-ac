@@ -1,7 +1,7 @@
 package vn.cuong.goinhanh;
 
 import android.Manifest;
-import android.app.Activity;
+import android.app.*;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.*;
@@ -10,7 +10,7 @@ import android.widget.*;
 import java.util.*;
 
 public class MainActivity extends Activity {
-    private TextView status;
+    private TextView status, log;
     private EditText wake;
     private Button toggle, model;
     private boolean downloading;
@@ -38,19 +38,37 @@ public class MainActivity extends Activity {
         sp.setOnCheckedChangeListener((x, on) -> Prefs.sp(this).edit().putBoolean("speaker", on).apply());
         v.addView(sp);
         button(v, "1. Cấp quyền").setOnClickListener(x -> requestPermissions(perms(), 1));
-        model = button(v, "2. Tải bộ nhận giọng (32 MB)");
+        model = button(v, "2. Tải bộ nhận giọng (khoảng 32 MB)");
         model.setOnClickListener(x -> download());
         button(v, "3. Tắt tối ưu pin cho app").setOnClickListener(x ->
                 startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)));
         toggle = button(v, "Bật");
         toggle.setOnClickListener(x -> toggle());
+        log = text(v, 14);
         ScrollView s = new ScrollView(this);
         s.setFitsSystemWindows(true);
         s.addView(v);
         setContentView(s);
+        if (!ListenService.running && Prefs.on(this)) logExit();
     }
 
-    @Override protected void onResume() { super.onResume(); ui.post(tick); }
+    @Override protected void onResume() {
+        super.onResume();
+        ui.post(tick);
+        // Bị máy tắt trong lúc đang dùng: mở app là nghe lại ngay.
+        if (Prefs.on(this) && !ListenService.running && granted() && ModelStore.ready(this))
+            startForegroundService(new Intent(this, ListenService.class));
+    }
+
+    /** Hỏi Android vì sao lần chạy trước bị tắt. */
+    private void logExit() {
+        if (Build.VERSION.SDK_INT < 30) return;
+        try {
+            for (ApplicationExitInfo x : getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 1))
+                ListenService.log("Lần trước bị tắt lúc " + new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date(x.getTimestamp()))
+                        + ", mã " + x.getReason() + ", " + x.getDescription());
+        } catch (RuntimeException ignored) {}
+    }
     @Override protected void onPause() { ui.removeCallbacks(tick); super.onPause(); }
 
     private TextView text(LinearLayout v, int size) {
@@ -74,7 +92,7 @@ public class MainActivity extends Activity {
 
     private void toggle() {
         Intent i = new Intent(this, ListenService.class);
-        if (ListenService.running) { stopService(i); return; }
+        if (ListenService.running) { Prefs.setOn(this, false); stopService(i); return; }
         String w = NameMatcher.norm(wake.getText().toString());
         if (!w.contains(" ")) note = "Tên gọi cần từ 2 tiếng trở lên để khỏi gọi nhầm";
         else if (!granted()) note = "Chưa cấp đủ quyền, bấm nút 1";
@@ -82,6 +100,7 @@ public class MainActivity extends Activity {
         else {
             note = "";
             Prefs.sp(this).edit().putString("wake", w).apply();
+            Prefs.setOn(this, true);
             startForegroundService(i);
         }
     }
@@ -102,8 +121,8 @@ public class MainActivity extends Activity {
     }
 
     private void refresh() {
-        String heard = ListenService.lastHeard;
-        status.setText(ListenService.status + (heard.isEmpty() ? "" : "\nVừa nghe: " + heard) + (note.isEmpty() ? "" : "\n" + note));
+        status.setText(ListenService.status + (note.isEmpty() ? "" : "\n" + note));
+        log.setText("Nhật ký (bản 0.2):\n" + ListenService.logText());
         toggle.setText(ListenService.running ? "Tắt" : "Bật");
         model.setEnabled(!downloading && !ModelStore.ready(this));
     }

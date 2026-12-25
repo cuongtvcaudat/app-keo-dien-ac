@@ -1,4 +1,4 @@
-# Gọi Nhanh (bản 0.1, chỉ gọi điện thoại thường)
+# Gọi Nhanh (bản 0.2, chỉ gọi điện thoại thường)
 
 Nói "trợ lý ơi, gọi cho Bình". App đọc "Đang gọi Bình", chờ 2,5 giây rồi gọi. Nói "thôi" để hủy.
 
@@ -10,4 +10,4 @@ Nói "trợ lý ơi, gọi cho Bình". App đọc "Đang gọi Bình", chờ 2,5
 Bấm lần lượt nút 1, 2, 3 trong app rồi bấm Bật. Khởi động lại máy thì phải mở app bấm Bật lại.
 
 ## Tình trạng
-Đã kiểm thử phần tách lệnh và tìm tên. Chưa dựng APK, chưa chạy trên điện thoại.
+Đã kiểm thử phần tách lệnh và tìm tên. Bản 0.1 đã cài và gọi được một lần trên máy Oppo; bản 0.2 xử lý lỗi app bị tắt sau đó, chưa thử lại trên máy.

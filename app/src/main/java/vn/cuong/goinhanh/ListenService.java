@@ -22,7 +22,18 @@ public class ListenService extends Service {
     static final long CANCEL_MS = 2500;
     static volatile boolean running;
     static volatile String status = "Đang tắt";
-    static volatile String lastHeard = "";
+    static final long ARMED_MS = 7000;
+    static final int SILENT_READS = 50; // 5 giây toàn số 0: micro đang bị app khác giữ
+    private static final ArrayDeque<String> LOG = new ArrayDeque<>();
+
+    /** Nhật ký ngắn hiện trong app, chỉ nằm trong bộ nhớ, không ghi ra file. */
+    static void log(String s) {
+        synchronized (LOG) {
+            LOG.addFirst(new java.text.SimpleDateFormat("HH:mm:ss", Locale.ROOT).format(new Date()) + "  " + s);
+            while (LOG.size() > 12) LOG.removeLast();
+        }
+    }
+    static String logText() { synchronized (LOG) { return String.join("\n", LOG); } }
 
     private volatile boolean alive;
     private volatile boolean speaking;
@@ -35,14 +46,17 @@ public class ListenService extends Service {
     @Override public IBinder onBind(Intent i) { return null; }
 
     @Override public int onStartCommand(Intent i, int flags, int id) {
-        if (i != null && STOP.equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
-        if (alive) return START_NOT_STICKY;
+        if (i != null && STOP.equals(i.getAction())) { Prefs.setOn(this, false); stopSelf(); return START_NOT_STICKY; }
+        if (alive) return START_STICKY;
         try {
             Notification n = notification();
             if (Build.VERSION.SDK_INT >= 30) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE);
             else startForeground(1, n);
         } catch (RuntimeException e) {
-            status = "Không bật được: hãy mở app rồi bấm Bật";
+            // Android không cho tự mở micro khi app chạy ngầm, nên chỉ nhắc người dùng chạm để bật lại.
+            status = "Bị máy tắt, mở app để bật lại";
+            log("Không tự bật lại được: " + e.getClass().getSimpleName());
+            remind();
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -60,7 +74,8 @@ public class ListenService extends Service {
         });
         worker = new Thread(this::loop, "nghe");
         worker.start();
-        return START_NOT_STICKY;
+        getSystemService(NotificationManager.class).cancel(2);
+        return START_STICKY;
     }
 
     @Override public void onDestroy() {
@@ -72,6 +87,15 @@ public class ListenService extends Service {
         if (tts != null) tts.shutdown();
         if (wake != null && wake.isHeld()) wake.release();
         super.onDestroy();
+    }
+
+    private void remind() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        nm.createNotificationChannel(new NotificationChannel("nhac", "Nhắc khi app bị tắt", NotificationManager.IMPORTANCE_HIGH));
+        PendingIntent open = PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        nm.notify(2, new Notification.Builder(this, "nhac").setSmallIcon(android.R.drawable.sym_action_call)
+                .setContentTitle("Gọi Nhanh bị máy tắt").setContentText("Chạm để nghe lệnh trở lại")
+                .setContentIntent(open).setAutoCancel(true).build());
     }
 
     private Notification notification() {
@@ -97,24 +121,38 @@ public class ListenService extends Service {
                  Recognizer rec = new Recognizer(model, RATE, NameMatcher.grammar(wakeName, contacts))) {
                 short[] buf = new short[RATE / 10];
                 NameMatcher.Contact pending = null;
-                long deadline = 0;
+                long deadline = 0, armedUntil = 0;
+                int silent = 0;
+                boolean paused = false;
                 boolean wasSpeaking = false;
                 while (alive) {
                     // Nhường micro khi đang có cuộc gọi (kể cả Zalo).
                     if (am.getMode() != AudioManager.MODE_NORMAL) {
-                        pending = null;
+                        pending = null; armedUntil = 0;
                         if (mic != null) { mic.release(); mic = null; rec.reset(); }
-                        status = "Tạm nghỉ vì đang có cuộc gọi";
+                        status = "Tạm nghỉ: đang có cuộc gọi hoặc app khác đang đàm thoại";
+                        if (!paused) { paused = true; log("Tạm nghỉ (chế độ âm thanh " + am.getMode() + ")"); }
                         SystemClock.sleep(700);
                         continue;
                     }
+                    if (paused) { paused = false; log("Hết cuộc gọi, nghe lại"); }
                     if (mic == null) {
                         mic = openMic();
                         if (mic == null) { status = "Micro đang bận, đang thử lại"; SystemClock.sleep(1500); continue; }
                         status = "Đang nghe (" + contacts.size() + " người)";
+                        silent = 0;
                     }
                     int n = mic.read(buf, 0, buf.length);
-                    if (n < 0) { mic.release(); mic = null; continue; }
+                    if (n < 0) { log("Micro lỗi " + n + ", mở lại"); mic.release(); mic = null; SystemClock.sleep(300); continue; }
+                    boolean zero = true;
+                    for (int k = 0; k < n; k++) if (buf[k] != 0) { zero = false; break; }
+                    silent = zero ? silent + 1 : 0;
+                    if (silent >= SILENT_READS) {
+                        log("Micro bị app khác giữ, đang mở lại");
+                        mic.release(); mic = null; rec.reset();
+                        SystemClock.sleep(1000);
+                        continue;
+                    }
 
                     // Bỏ âm thanh lúc máy đang nói để không tự nghe chính mình.
                     if (speaking && SystemClock.elapsedRealtime() < speakEnds) { wasSpeaking = true; continue; }
@@ -141,10 +179,20 @@ public class ListenService extends Service {
                     }
                     if (!end) continue;
                     String text = new JSONObject(rec.getResult()).optString("text");
-                    NameMatcher.Result r = NameMatcher.parse(text, wakeName, contacts);
-                    if (!r.isCommand) continue;
-                    lastHeard = text;
-                    if (r.spoken.isEmpty()) say("Anh muốn gọi cho ai? Nói lại cả câu giúp em");
+                    if (!text.replace("[unk]", "").trim().isEmpty()) log("Nghe: " + text);
+                    boolean armed = SystemClock.elapsedRealtime() < armedUntil;
+                    NameMatcher.Result r = NameMatcher.parse(text, wakeName, contacts, armed);
+                    if (!r.isCommand) {
+                        if (NameMatcher.endsWithWake(text, wakeName)) {
+                            armedUntil = SystemClock.elapsedRealtime() + ARMED_MS;
+                            status = "Dạ, anh gọi cho ai?";
+                            beep();
+                        }
+                        continue;
+                    }
+                    // Chưa rõ người thì cho nói lại "gọi cho ..." mà không cần nhắc tên gọi.
+                    armedUntil = r.hits.size() == 1 ? 0 : SystemClock.elapsedRealtime() + 2 * ARMED_MS;
+                    if (r.spoken.isEmpty()) say("Gọi cho ai?");
                     else if (r.hits.isEmpty()) say("Không tìm thấy " + r.spoken);
                     else if (r.hits.size() > 1) {
                         StringBuilder b = new StringBuilder("Có " + r.hits.size() + " người trùng tên: ");
@@ -159,7 +207,8 @@ public class ListenService extends Service {
                 }
             }
         } catch (Throwable e) {
-            status = "Lỗi: " + e.getMessage();
+            status = "Lỗi: " + e;
+            log(status);
             worker = null; // giữ lại dòng báo lỗi khi dịch vụ dừng
             stopSelf();
         } finally {
@@ -178,8 +227,17 @@ public class ListenService extends Service {
         return a;
     }
 
+    private void beep() {
+        try {
+            ToneGenerator t = new ToneGenerator(AudioManager.STREAM_MUSIC, 80);
+            t.startTone(ToneGenerator.TONE_PROP_BEEP, 120);
+            new Handler(Looper.getMainLooper()).postDelayed(t::release, 400);
+        } catch (RuntimeException ignored) {}
+    }
+
     private void say(String s) {
         status = s;
+        log(s);
         if (!ttsOk) return;
         speakEnds = SystemClock.elapsedRealtime() + 10000; // phòng khi máy đọc bị treo
         speaking = true;
@@ -192,7 +250,9 @@ public class ListenService extends Service {
         }
         Bundle b = new Bundle();
         b.putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, Prefs.speaker(this));
-        getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", c.number, null), b);
-        status = "Đã gọi " + c.name;
+        try {
+            getSystemService(TelecomManager.class).placeCall(Uri.fromParts("tel", c.number, null), b);
+            log("Đã ra lệnh gọi " + c.name);
+        } catch (RuntimeException e) { log("Gọi lỗi: " + e.getMessage()); }
     }
 }
