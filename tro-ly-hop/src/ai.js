@@ -39,7 +39,7 @@ Quy tắc:
 - Mỗi mục phải kèm dan_chung là số thứ tự câu có thật làm căn cứ.
 - Khi ý kiến trái nhau hoặc được đính chính, lấy ý cuối cùng mà chủ trì chốt. Ý kiến của thành viên mà chủ trì chưa đồng ý thì chưa phải kết luận.
 - trang_thai là "da_chot" chỉ khi chủ trì đã chốt hoặc đồng ý rõ ràng; còn lại là "dang_ban".
-- Tên "Người trong Zoom" là nhiều người khác nhau, "Micro máy này" là người dùng máy ghi, "Không rõ" là chưa biết ai. Với các tên này, nhận ra người nói qua nội dung và cách xưng hô (ví dụ "Hùng báo cáo đi" rồi "Dạ em..."), không ghi các tên này vào phu_trach. Lời thoại có thể thiếu dấu câu.
+- Tên "Người trong Zoom" là nhiều người khác nhau, "Micro máy này" là người dùng máy ghi, "Không rõ" là chưa biết ai. Với các tên này, nhận ra người nói qua nội dung và cách xưng hô (ví dụ "Hùng báo cáo đi" rồi "Dạ em..."), không ghi các tên này vào phu_trach. Lời thoại do máy nghe nên có thể thiếu dấu câu, không viết hoa tên riêng và sai từ gần âm ("chạm A" là "trạm A", "làn cấp thép" là "Lan cấp thép"): hiểu theo danh sách đầu việc và ngữ cảnh. Riêng con số, ngày, tên người mà nghe không chắc thì ghi thêm "(cần kiểm tra)", không tự đoán.
 - Nếu không rõ ai là chủ trì, suy ra từ người điều hành, giao việc; không chắc thì để "dang_ban".
 - cap_nhat: chỉ gồm đầu việc có thông tin mới. Trường không đổi để chuỗi rỗng. Trường có đổi thì ghi đầy đủ nội dung mới, thay cho nội dung cũ.
 - viec_moi: chỉ việc được giao trong họp mà chưa có trong danh sách. Việc đã có, kể cả diễn đạt khác, thì dùng cap_nhat với id của nó. Không thêm lại việc trong danh sách đã bỏ.

@@ -14,7 +14,9 @@
     New-Item -ItemType Directory -Force $dich, $tam | Out-Null
 
     Buoc '1/5 Tai Tro ly hop'
-    Invoke-WebRequest -UseBasicParsing "https://github.com/cuongtvcaudat/app-keo-dien-ac/archive/refs/heads/$nhanh.zip" -OutFile "$tam\app.zip"
+    $kho = 'https://github.com/cuongtvcaudat/app-keo-dien-ac/archive/refs/heads'
+    try { Invoke-WebRequest -UseBasicParsing "$kho/$nhanh.zip" -OutFile "$tam\app.zip" }
+    catch { Invoke-WebRequest -UseBasicParsing "$kho/main.zip" -OutFile "$tam\app.zip" } # nhanh da gop vao main
     Expand-Archive "$tam\app.zip" "$tam\app"
     $nguon = Get-ChildItem "$tam\app" -Directory | Select-Object -First 1
     Copy-Item (Join-Path $nguon.FullName 'tro-ly-hop\*') $dich -Recurse -Force

@@ -6,9 +6,13 @@ Chưa làm: nối sang web theo dõi tiến độ.
 
 ## Cài một lần (Windows)
 
-1. Cài [Node.js](https://nodejs.org) bản LTS (22.9 trở lên) và Google Chrome (135 trở lên).
-2. Cài Claude Code: mở PowerShell, dán `irm https://claude.ai/install.ps1 | iex`, rồi gõ `claude` một lần để đăng nhập.
-3. Tải mã nguồn về, giải nén, mở thư mục `tro-ly-hop`, bấm đúp **`chay.bat`**. Bảng điều khiển tự mở ở http://localhost:3000.
+Mở **PowerShell** (bấm phím Windows, gõ `powershell`, Enter), dán lệnh này rồi Enter:
+
+```powershell
+irm https://raw.githubusercontent.com/cuongtvcaudat/app-keo-dien-ac/claude/keen-cray-vyo84d/tro-ly-hop/cai-dat.ps1 | iex
+```
+
+Lệnh tự tải app, Node.js riêng cho app, Claude Code (hỏi đăng nhập một lần) và tạo biểu tượng **Tro ly hop** trên màn hình chính. Không cần quyền quản trị. Chạy lại lệnh này để cập nhật, dữ liệu cũ giữ nguyên. App nằm ở `%LOCALAPPDATA%\TroLyHop`. Cần có sẵn Google Chrome 135 trở lên.
 
 Máy khác Windows: `npm install`, `npm start`, rồi mở địa chỉ trên bằng Chrome.
 
