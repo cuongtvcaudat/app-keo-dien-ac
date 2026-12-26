@@ -24,6 +24,7 @@ jobs:
 
   cai-dat-windows:
     runs-on: windows-latest
+    timeout-minutes: 8
     # Powershell 5.1 doc sai chu co dau trong buoc run, nen phan nay viet khong dau.
     steps:
       - uses: actions/checkout@v4
@@ -48,15 +49,16 @@ jobs:
           TLH_KHONG_HOI: '1'
         run: |
           $d = "$env:LOCALAPPDATA\TroLyHop"
-          Start-Process cmd.exe -ArgumentList '/c', "`"$d\chay.bat`" > `"$env:RUNNER_TEMP\log.txt`" 2>&1"
-          for ($i = 0; $i -lt 30; $i++) { try { $r = Invoke-RestMethod http://localhost:3000/api/he-thong; break } catch { Start-Sleep 1 } }
-          Get-Content "$env:RUNNER_TEMP\log.txt"
+          $app = Start-Process "$d\chay.bat" -WorkingDirectory $d -WindowStyle Hidden -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\log.txt" -RedirectStandardError "$env:RUNNER_TEMP\loi.txt"
+          for ($i = 0; $i -lt 15; $i++) { try { $r = Invoke-RestMethod http://localhost:3000/api/he-thong -TimeoutSec 2; break } catch { Start-Sleep 1 } }
+          Get-Content "$env:RUNNER_TEMP\log.txt", "$env:RUNNER_TEMP\loi.txt"
           if ($null -eq $r) { throw 'app khong chay' }
           $h = @{ 'x-tro-ly' = '1' }
           $m = Invoke-RestMethod http://localhost:3000/api/hop -Method Post -Headers $h -ContentType 'application/json' -Body '{"ten":"Thu","dsViec":"Viec A"}'
           Invoke-RestMethod "http://localhost:3000/api/hop/$($m.id)/loi-thoai" -Method Post -Headers $h -ContentType 'application/json' -Body '{"noiDung":"An: xong 80%"}' | Out-Null
           # May nay khong dang nhap Claude: phai goi duoc chuong trinh va nhan loi dang nhap, khong phai loi "khong tim thay".
-          for ($i = 0; $i -lt 60; $i++) { $x = Invoke-RestMethod "http://localhost:3000/api/hop/$($m.id)"; if ($x.loiAI) { break }; Start-Sleep 1 }
+          for ($i = 0; $i -lt 40; $i++) { $x = Invoke-RestMethod "http://localhost:3000/api/hop/$($m.id)"; if ($x.loiAI) { break }; Start-Sleep 1 }
           Write-Host "loiAI: $($x.loiAI)"
           if ($x.loiAI -notmatch 'login|log in|API key|authenticat') { throw 'khong goi duoc Claude Code' }
           Invoke-WebRequest -UseBasicParsing "http://localhost:3000/api/hop/$($m.id)/bien-ban.docx" -OutFile "$env:RUNNER_TEMP\bb.docx"
+          taskkill /pid $app.Id /t /f | Out-Null
