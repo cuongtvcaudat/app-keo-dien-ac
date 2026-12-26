@@ -25,12 +25,12 @@ class BoNghe {
       this.do = {};
       if (zoom) {
         const s = await navigator.mediaDevices.getDisplayMedia({
-          video: { frameRate: 1 }, systemAudio: 'include', monitorTypeSurfaces: 'include', selfBrowserSurface: 'exclude',
+          video: { frameRate: 1, displaySurface: 'monitor' }, systemAudio: 'include', monitorTypeSurfaces: 'include', selfBrowserSurface: 'exclude',
           audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, suppressLocalAudioPlayback: false }
-        }).catch((e) => { throw new Error(e.name === 'NotAllowedError' ? 'Anh chưa chọn màn hình để chia sẻ. Bấm lại, chọn "Toàn bộ màn hình" và bật "Chia sẻ cả âm thanh hệ thống".' : `Không lấy được tiếng máy tính: ${e.message}`); });
+        }).catch((e) => { throw new Error(e.name === 'NotAllowedError' ? 'Anh chưa chọn màn hình để chia sẻ. Bấm lại, chọn "Toàn bộ màn hình" (Entire screen) và bật "Chia sẻ cả âm thanh hệ thống" (Also share system audio).' : `Không lấy được tiếng máy tính: ${e.message}`); });
         this.luong.push(s);
         const t = s.getAudioTracks()[0];
-        if (!t) throw new Error('Chưa có âm thanh. Bấm lại, chọn "Toàn bộ màn hình" và nhớ bật công tắc "Chia sẻ cả âm thanh hệ thống" ở góc dưới.');
+        if (!t) throw new Error('Chưa có âm thanh. Bấm lại, chọn "Toàn bộ màn hình" (Entire screen) và nhớ bật công tắc "Chia sẻ cả âm thanh hệ thống" (Also share system audio) ở góc dưới.');
         t.onended = () => this.dung('Đã ngừng chia sẻ âm thanh nên trợ lý không nghe được nữa. Bấm "Nghe họp trên máy này" để nghe tiếp.');
         this.#noi('zoom', s, dich);
       }
