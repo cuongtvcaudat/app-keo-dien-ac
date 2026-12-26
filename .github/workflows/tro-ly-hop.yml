@@ -50,7 +50,7 @@ jobs:
         run: |
           $d = "$env:LOCALAPPDATA\TroLyHop"
           $app = Start-Process "$d\chay.bat" -WorkingDirectory $d -WindowStyle Hidden -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP\log.txt" -RedirectStandardError "$env:RUNNER_TEMP\loi.txt"
-          for ($i = 0; $i -lt 15; $i++) { try { $r = Invoke-RestMethod http://localhost:3000/api/he-thong -TimeoutSec 2; break } catch { Start-Sleep 1 } }
+          for ($i = 0; $i -lt 15; $i++) { try { $r = Invoke-RestMethod http://localhost:3000/api/he-thong -TimeoutSec 15; break } catch { Write-Host $_; Start-Sleep 1 } }
           Get-Content "$env:RUNNER_TEMP\log.txt", "$env:RUNNER_TEMP\loi.txt"
           if ($null -eq $r) { throw 'app khong chay' }
           $h = @{ 'x-tro-ly' = '1' }
