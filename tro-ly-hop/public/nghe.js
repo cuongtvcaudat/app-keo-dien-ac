@@ -36,9 +36,11 @@ class BoNghe {
       }
       if (mic) {
         try {
-          const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+          const s = await navigator.mediaDevices.getUserMedia({ audio: zoom ? { echoCancellation: true, noiseSuppression: true } : { echoCancellation: false, noiseSuppression: false, autoGainControl: true } });
           this.luong.push(s);
           this.#noi('mic', s, dich);
+          // Họp trực tiếp chỉ có micro: rút micro ra là mất hết lời, phải báo ngay.
+          if (!zoom) s.getAudioTracks()[0].onended = () => this.dung('Micro bị ngắt nên trợ lý không nghe được nữa. Kiểm tra micro rồi bấm "Nghe họp trên máy này" để nghe tiếp.');
         } catch (e) {
           if (!zoom) throw new Error('Không mở được micro. Cho phép micro ở biểu tượng cạnh thanh địa chỉ rồi bấm lại.');
           this.bao({ canhBao: 'Không mở được micro: trợ lý nghe được người trong Zoom, nhưng không nghe được giọng của anh.' });

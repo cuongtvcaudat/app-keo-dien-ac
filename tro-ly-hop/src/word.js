@@ -261,7 +261,7 @@ export function taoBienBan(hop, { donVi = '', donViCapTren = '' } = {}) {
         doan(hop.ten, { ...giua, spacing: { before: 0, after: 240 } }, { bold: true }),
         doan(`Thời gian bắt đầu: ${hop.batDau ? vietGio(hop.batDau) : '........................'}`),
         doan(`Thời gian kết thúc: ${hop.ketThuc ? vietGio(hop.ketThuc) : '........................'}`),
-        doan('Hình thức: Họp trực tuyến qua Zoom'),
+        doan(`Hình thức: ${hop.hinhThuc === 'truc_tiep' ? 'Họp trực tiếp' : 'Họp trực tuyến qua Zoom'}`),
         doan(`Chủ trì: ${hop.chuTri || '........................'}`),
         doan(`Người phát biểu: ${nguoiNoi.join(', ') || '........................'}`),
         muc('I. TÓM TẮT NỘI DUNG'),

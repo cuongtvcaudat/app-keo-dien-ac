@@ -269,3 +269,15 @@ test('nghe trên máy: gửi lại không bị trùng câu', async (t) => {
   dp.themTuMay(h, [{ khoa: 'p:1', text: 'một' }, { khoa: 'p:2', text: 'hai' }]);
   assert.deepEqual(h.loiThoai.map((c) => c.text), ['một', 'hai']);
 });
+
+test('họp trực tiếp: biên bản và yêu cầu AI ghi đúng hình thức, họp cũ vẫn là Zoom', async () => {
+  const kho = new Kho(tam());
+  const goc = await taoFileMau('H', ['A']);
+  const h = kho.tao({ ten: 'H', hinhThuc: 'truc_tiep', ...(await docDauViec(goc)) }, goc);
+  kho.themCau(h, { khoa: 'k1', text: 'câu 1' });
+  assert.match(await xmlCua(await taoBienBan(h)), /Hình thức: Họp trực tiếp</);
+  assert.match(taoYeuCau(h, true), /họp trực tiếp, một micro/);
+  delete h.hinhThuc;
+  assert.match(await xmlCua(await taoBienBan(h)), /Hình thức: Họp trực tuyến qua Zoom</);
+  assert.doesNotMatch(taoYeuCau(h, true), /họp trực tiếp/);
+});

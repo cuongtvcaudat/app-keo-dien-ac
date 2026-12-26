@@ -59,13 +59,13 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
 
   rieng.get('/api/hop', (req, res) => res.json(kho.tatCa().map(({ id, ten, trangThai, taoLuc }) => ({ id, ten, trangThai, taoLuc }))));
   rieng.post('/api/hop', boc(async (req, res) => {
-    const { ten, chuTri, link, dsViec, docx } = req.body;
+    const { ten, chuTri, link, dsViec, docx, hinhThuc } = req.body;
     if (!ten?.trim()) throw new Error('Chưa nhập tên cuộc họp');
     const soPhong = laySoPhong(link || '');
     if (link?.trim() && !soPhong) throw new Error('Không đọc được số phòng từ link Zoom. Link đúng có dạng https://zoom.us/j/1234567890');
     const file = docx ? Buffer.from(docx, 'base64') : await taoFileMau(ten.trim(), String(dsViec || '').split('\n').map((s) => s.trim()).filter(Boolean));
     const { viec, canhBao } = await docDauViec(file);
-    const h = kho.tao({ ten: ten.trim(), chuTri: chuTri?.trim(), soPhong, viec, canhBao }, file);
+    const h = kho.tao({ ten: ten.trim(), chuTri: chuTri?.trim(), soPhong, hinhThuc: hinhThuc === 'truc_tiep' ? 'truc_tiep' : 'zoom', viec, canhBao }, file);
     await dp.xuatWord(h);
     res.json(xem(h));
   }));
@@ -113,6 +113,7 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
 
   rieng.patch('/api/hop/:id', boc(async (req, res) => {
     const h = req.hop;
+    if (['zoom', 'truc_tiep'].includes(req.body.hinhThuc)) h.hinhThuc = req.body.hinhThuc;
     if (typeof req.body.tomTat === 'string') { h.tomTat = req.body.tomTat.trim(); h.khoa.tomTat = true; }
     if (typeof req.body.ketLuanChung === 'string') {
       h.ketLuanChung = req.body.ketLuanChung.split('\n').map((s) => s.trim()).filter(Boolean)

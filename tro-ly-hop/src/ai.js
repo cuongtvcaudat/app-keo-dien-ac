@@ -60,6 +60,7 @@ export function taoYeuCau(hop, tatCa) {
   const nguCanh = hop.loiThoai.slice(Math.max(0, tu - 21), tu - 1);
   return [
     `Cuộc họp: ${hop.ten}`, `Ngày họp: ${ngay}`, `Chủ trì: ${hop.chuTri || 'không rõ'}`,
+    hop.hinhThuc === 'truc_tiep' ? 'Hình thức: họp trực tiếp, một micro thu chung cả phòng nên các câu không có tên là của nhiều người khác nhau.' : '',
     `\n<danh_sach_viec>\n${JSON.stringify(viec, null, 1)}\n</danh_sach_viec>`,
     daBo.length ? `<viec_da_bo>\n${JSON.stringify(daBo)}\n</viec_da_bo>` : '',
     !tatCa && hop.ketLuanChung.length ? `<ket_luan_chung_da_ghi>\n${JSON.stringify(hop.ketLuanChung.map((k) => k.noiDung))}\n</ket_luan_chung_da_ghi>` : '',

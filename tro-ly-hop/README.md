@@ -29,6 +29,10 @@ Không cần mua RTMS, không cần chủ phòng bấm cho phép trong Zoom, dù
 
 Micro của app độc lập với nút tắt tiếng của Zoom: muốn nói riêng thì bấm **Tắt micro** trong app.
 
+### Họp trực tiếp tại phòng
+
+Khi tạo cuộc họp, chọn hình thức **Họp trực tiếp tại phòng**. Đặt máy gần người nói, bấm **Nghe họp trên máy này**, cho phép micro. Không cần chia sẻ màn hình. Biên bản ghi "Hình thức: Họp trực tiếp". Một micro thu chung nên không biết chắc ai nói: chủ trì nên gọi tên khi giao việc.
+
 ### Muốn biên bản có đúng tên người nói
 
 Cách nghe trên máy không biết chắc ai đang nói, trợ lý đoán qua xưng hô. Nếu phòng họp có bật phụ đề và cho phép lưu: trước khi rời họp, bấm **Save transcript** trong Zoom. File nằm trong `Documents\Zoom`. Sau khi kết thúc, tải file đó vào mục **Dán lời thoại**, đánh dấu **Thay toàn bộ lời thoại đang có**: app lập lại biên bản theo bản có tên.

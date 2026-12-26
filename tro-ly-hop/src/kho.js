@@ -37,10 +37,10 @@ export class Kho extends EventEmitter {
   lay(id) { return this.ds.get(id); }
   tatCa() { return [...this.ds.values()].sort((a, b) => b.taoLuc - a.taoLuc); }
 
-  tao({ ten, chuTri = '', soPhong = '', viec = [], canhBao = [] }, docx) {
+  tao({ ten, chuTri = '', soPhong = '', hinhThuc = 'zoom', viec = [], canhBao = [] }, docx) {
     const id = crypto.randomUUID();
     const hop = {
-      id, ten, chuTri, soPhong, uuidZoom: '', taoLuc: Date.now(), batDau: null, ketThuc: null,
+      id, ten, chuTri, soPhong, hinhThuc /* zoom | truc_tiep */, uuidZoom: '', taoLuc: Date.now(), batDau: null, ketThuc: null,
       trangThai: 'chuan_bi', // chuan_bi | cho_zoom | dang_hop | ket_thuc
       thongBao: '', loiAI: '', loiWord: '', canhBao,
       viec, loiThoai: [], daXuLy: 0, suaTu: null,

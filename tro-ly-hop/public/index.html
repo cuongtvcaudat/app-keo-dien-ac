@@ -48,6 +48,7 @@ ul.ds{list-style:none;margin:0;padding:0}ul.ds button{width:100%;justify-content
 <form id="tao">
 <label>Tên cuộc họp<input name="ten" required maxlength="200"></label>
 <label>Người chủ trì <span class="goiy">(ghi đúng tên hiển thị trong Zoom để nhận ra kết luận)</span><input name="chuTri"></label>
+<label>Hình thức họp<select name="hinhThuc" style="margin-top:4px;font-weight:400"><option value="zoom">Họp qua Zoom</option><option value="truc_tiep">Họp trực tiếp tại phòng (nghe bằng micro)</option></select></label>
 <label>Link Zoom <span class="goiy">(bỏ trống nếu chỉ dán lời thoại)</span><input name="link" placeholder="https://zoom.us/j/..."></label>
 <label>File Word đầu việc (.docx)<input name="file" type="file" accept=".docx"></label>
 <label>Hoặc gõ đầu việc, mỗi dòng một việc<textarea name="dsViec" rows="4"></textarea></label>
@@ -62,10 +63,11 @@ ul.ds{list-style:none;margin:0;padding:0}ul.ds button{width:100%;justify-content
 <div id="baos" aria-live="polite"></div>
 <div id="dang-nghe" hidden>
 <p class="bao" style="font-weight:600">Trợ lý đang nghe. Giữ trang này mở đến hết họp.</p>
-<div class="hang"><label class="vach">Tiếng Zoom<meter id="muc-zoom" max="0.2"></meter></label><label class="vach">Micro<meter id="muc-mic" max="0.2"></meter></label>
+<div class="hang"><label class="vach" id="vach-zoom">Tiếng Zoom<meter id="muc-zoom" max="0.2"></meter></label><label class="vach">Micro<meter id="muc-mic" max="0.2"></meter></label>
 <button id="tat-mic" aria-pressed="false">Tắt micro</button><button id="dung-nghe">Tạm dừng nghe</button></div>
 <p id="chu-tam" class="goiy" style="min-height:3em"></p></div>
-<div class="hang" style="margin-bottom:12px"><button id="nghe" class="chinh">Nghe họp trên máy này</button><label class="chon"><input type="checkbox" id="co-mic" checked> Nghe cả micro của tôi</label></div>
+<div class="hang" style="margin-bottom:12px"><button id="nghe" class="chinh">Nghe họp trên máy này</button><label class="chon" id="chon-mic"><input type="checkbox" id="co-mic" checked> Nghe cả micro của tôi</label><select id="hinh-thuc" aria-label="Hình thức họp" style="width:auto"><option value="zoom">Họp qua Zoom</option><option value="truc_tiep">Họp trực tiếp tại phòng</option></select></div>
+<p id="hd-truc-tiep" class="goiy" hidden>Đặt máy gần người nói rồi bấm "Nghe họp trên máy này". Nếu Chrome hỏi, bấm Cho phép micro. Không cần chia sẻ màn hình. Vạch "Micro" nhảy và chữ hiện ra là được.</p>
 <details id="huong-dan" style="margin-bottom:12px"><summary>Cách bật nghe</summary><ol><li>Mở Zoom và vào họp trên máy tính này như bình thường.</li><li>Bấm "Nghe họp trên máy này".</li><li>Chrome hiện bảng chọn: chọn <b>Toàn bộ màn hình (Entire screen)</b>, bấm vào hình màn hình, bật <b>Chia sẻ cả âm thanh hệ thống (Also share system audio)</b>, bấm Chia sẻ (Share). App chỉ lấy tiếng, không lưu hình.</li><li>Thấy vạch "Tiếng Zoom" nhảy và chữ hiện ra là được.</li></ol></details>
 <div class="hang">
 <button id="vao">Nghe qua Zoom RTMS (trả phí)</button>
@@ -145,7 +147,7 @@ function guiCau() {
 }
 setInterval(() => { if (hangDoi.length) guiCau(); }, 5000);
 $('#nghe').onclick = lam(async () => {
-  const id = hop.id, mic = $('#co-mic').checked;
+  const id = hop.id, zoomNghe = hop.hinhThuc !== 'truc_tiep', mic = !zoomNghe || $('#co-mic').checked;
   canhBaoNghe = '';
   const b = new BoNghe({
     goiCau: (text, ten) => { hangDoi.push({ hopId: id, khoa: `${phien}:${++soCau}`, text, ten }); guiCau(); },
@@ -157,11 +159,12 @@ $('#nghe').onclick = lam(async () => {
     }
   });
   b.hopId = id;
-  await b.batDau({ zoom: true, mic });
+  await b.batDau({ zoom: zoomNghe, mic });
   boNghe = b;
   $('#tat-mic').hidden = !mic; $('#tat-mic').textContent = 'Tắt micro'; $('#tat-mic').setAttribute('aria-pressed', 'false');
   await goi(`/api/hop/${id}/nghe`, 'POST', { cau: [] });
 });
+$('#hinh-thuc').onchange = lam((e) => goi(`/api/hop/${hop.id}`, 'PATCH', { hinhThuc: e.target.value }));
 $('#dung-nghe').onclick = () => boNghe?.dung();
 $('#tat-mic').onclick = (e) => { const tat = e.target.getAttribute('aria-pressed') !== 'true'; boNghe.tatMic(tat); e.target.setAttribute('aria-pressed', tat); e.target.textContent = tat ? 'Bật micro' : 'Tắt micro'; };
 addEventListener('beforeunload', (e) => { if (boNghe?.chay || hangDoi.length) e.preventDefault(); });
@@ -225,7 +228,12 @@ function ve() {
   hop.canhBao.forEach((x) => b.push([x, 'vang']));
   $('#baos').replaceChildren(...b.map(([textContent, c]) => the('p', { className: `bao ${c}`, textContent })));
   $('#dang-nghe').hidden = !ngheO; $('#nghe').parentElement.hidden = $('#huong-dan').hidden = ngheO || (hop.trangThai === 'dang_hop' && !hop.ngheMay);
-  $('#vao').hidden = !zoom.cauHinhZoom || ngheO || !hop.soPhong || ['dang_hop', 'cho_zoom'].includes(hop.trangThai);
+  const trucTiep = hop.hinhThuc === 'truc_tiep';
+  $('#chon-mic').hidden = $('#vach-zoom').hidden = trucTiep;
+  $('#hd-truc-tiep').hidden = !trucTiep || $('#huong-dan').hidden;
+  if (trucTiep) $('#huong-dan').hidden = true;
+  dat($('#hinh-thuc'), hop.hinhThuc || 'zoom');
+  $('#vao').hidden = trucTiep || !zoom.cauHinhZoom || ngheO || !hop.soPhong || ['dang_hop', 'cho_zoom'].includes(hop.trangThai);
   $('#vao').disabled = !zoom.dangNhapZoom; $('#vao').title = zoom.dangNhapZoom ? '' : 'Cần kết nối Zoom trước';
   $('#ket').hidden = hop.trangThai === 'ket_thuc';
   $('#lai').disabled = hop.dangPhanTich || !hop.loiThoai.length;
@@ -238,7 +246,7 @@ for (const [s, k] of [['#klc', 'ketLuanChung'], ['#tt', 'tomTat']]) $(s).addEven
 const base64 = (f) => new Promise((ok, loi) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1]); r.onerror = () => loi(new Error('Không đọc được file')); r.readAsDataURL(f); });
 $('#tao').onsubmit = lam(async (e) => {
   const f = new FormData(e.target), file = f.get('file');
-  const h = await goi('/api/hop', 'POST', { ten: f.get('ten'), chuTri: f.get('chuTri'), link: f.get('link'), dsViec: f.get('dsViec'), docx: file?.size ? await base64(file) : null });
+  const h = await goi('/api/hop', 'POST', { ten: f.get('ten'), chuTri: f.get('chuTri'), link: f.get('link'), hinhThuc: f.get('hinhThuc'), dsViec: f.get('dsViec'), docx: file?.size ? await base64(file) : null });
   e.target.reset(); location.hash = h.id;
 });
 $('#dan').onsubmit = lam(async (e) => {
