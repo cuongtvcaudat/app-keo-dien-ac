@@ -15,6 +15,15 @@ export function ghiFile(file, noiDung, mode) {
   }
 }
 
+/** Thành phần dự họp. ngoaiDs: người nghe thấy khi điểm danh, không phải do anh nhập trước. */
+export function themNguoi(hop, ten, ngoaiDs = false) {
+  const so = Math.max(0, ...hop.thanhPhan.map((p) => Number(p.id.slice(1)))) + 1;
+  const p = { id: `P${so}`, ten, ngoaiDs, duThay: false, trangThai: 'chua_ro', ghiChu: '', danChung: [], khoa: false }; // chua_ro | co_mat | vang
+  hop.thanhPhan.push(p);
+  return p;
+}
+export const docDanhSach = (s) => String(s || '').split('\n').map((d) => d.replace(/^\s*(\d+[.)]|[-•])\s*/, '').trim().slice(0, 150)).filter(Boolean).slice(0, 300);
+
 export class Kho extends EventEmitter {
   constructor(thuMuc) {
     super();
@@ -26,7 +35,9 @@ export class Kho extends EventEmitter {
       const f = path.join(this.goc, id, 'hop.json');
       if (!fs.existsSync(f)) continue;
       try {
-        this.ds.set(id, JSON.parse(fs.readFileSync(f, 'utf8')));
+        const hop = JSON.parse(fs.readFileSync(f, 'utf8'));
+        hop.thanhPhan ??= []; // cuộc họp tạo trước khi có phần điểm danh
+        this.ds.set(id, hop);
       } catch (e) {
         console.error(`Bỏ qua cuộc họp ${id}: hop.json hỏng (${e.message})`);
       }
@@ -37,20 +48,30 @@ export class Kho extends EventEmitter {
   lay(id) { return this.ds.get(id); }
   tatCa() { return [...this.ds.values()].sort((a, b) => b.taoLuc - a.taoLuc); }
 
-  tao({ ten, chuTri = '', soPhong = '', hinhThuc = 'zoom', viec = [], canhBao = [] }, docx) {
+  tao({ ten, chuTri = '', soPhong = '', hinhThuc = 'zoom', thanhPhan = [], viec = [], canhBao = [] }, docx) {
     const id = crypto.randomUUID();
     const hop = {
       id, ten, chuTri, soPhong, hinhThuc /* zoom | truc_tiep */, uuidZoom: '', taoLuc: Date.now(), batDau: null, ketThuc: null,
       trangThai: 'chuan_bi', // chuan_bi | cho_zoom | dang_hop | ket_thuc
       thongBao: '', loiAI: '', loiWord: '', canhBao,
-      viec, loiThoai: [], daXuLy: 0, suaTu: null,
+      viec, thanhPhan: [], tongTrieuTap: 0, loiThoai: [], nhap: null, daXuLy: 0, suaTu: null,
       ketLuanChung: [], tomTat: '', khoa: {}
     };
+    for (const ten of thanhPhan) themNguoi(hop, ten);
     fs.mkdirSync(path.join(this.goc, id), { recursive: true });
     fs.writeFileSync(this.duongDan(id, 'goc.docx'), docx);
     this.ds.set(id, hop);
     this.luu(hop);
     return hop;
+  }
+
+  /** Câu đang nói dở (chưa chốt) được giữ riêng; khi không còn ai chốt nó nữa thì ghi thành câu thật. */
+  chotNhap(hop) {
+    const n = hop.nhap;
+    if (!n) return;
+    hop.nhap = null;
+    if (!hop.loiThoai.some((c) => c.khoa === n.khoa)) this.themCau(hop, n);
+    else this.luu(hop);
   }
 
   luu(hop) {

@@ -51,6 +51,8 @@ class BoNghe {
     } catch (e) { this.#don(); throw e; }
     this.chay = true;
     this.coTieng = 0;
+    this.im = Object.fromEntries(Object.keys(this.do).map((k) => [k, { tu: Date.now(), daCo: false }]));
+    this.dangBaoIm = '';
     this.dongHo = setInterval(() => this.#do(), 250);
     this.#nhanDang();
   }
@@ -63,7 +65,21 @@ class BoNghe {
     this.do[ten] = { a, b: new Float32Array(a.fftSize) };
   }
 
-  tatMic(tat) { this.luong?.forEach((s) => { if (!s.getVideoTracks().length) s.getAudioTracks().forEach((t) => { t.enabled = !tat; }); }); }
+  /** Loa hoặc micro bị tắt trong Windows thì tín hiệu bằng 0 tuyệt đối: báo ngay từ đầu buổi thay vì để mất cả cuộc họp. */
+  #kiemIm(muc) {
+    const luc = Date.now();
+    for (const [k, i] of Object.entries(this.im)) if (muc[k] > (k === 'mic' ? 1e-5 : 5e-4) || (k === 'mic' && this.micTat)) { i.tu = luc; i.daCo = true; }
+    // Zoom im hẳn khi không ai nói là bình thường, nên chỉ báo khi chưa từng có tiếng.
+    const { zoom, mic } = this.im;
+    let b = '';
+    if (zoom && !zoom.daCo && luc - zoom.tu > 20_000) b = 'Chưa nghe thấy tiếng từ máy tính. Kiểm tra loa Windows có đang tắt tiếng không (biểu tượng loa góc phải dưới) và trong Zoom đã có người nói chưa.';
+    // Khi họp Zoom, bộ lọc ồn làm micro im hẳn lúc anh không nói, nên cũng chỉ báo khi chưa từng có tín hiệu.
+    else if (mic && luc - mic.tu > (zoom ? 60_000 : 20_000) && !(zoom && mic.daCo)) b = 'Micro không có tín hiệu. Kiểm tra micro có bị tắt hoặc bị rút ra không.';
+    if (b !== this.dangBaoIm) { this.dangBaoIm = b; this.bao({ canhBao: b }); }
+  }
+
+  tatMic(tat) { this.micTat = tat; this.#batTatMic(tat); }
+  #batTatMic(tat) { this.luong?.forEach((s) => { if (!s.getVideoTracks().length) s.getAudioTracks().forEach((t) => { t.enabled = !tat; }); }); }
 
   #do() {
     const muc = {};
@@ -76,6 +92,7 @@ class BoNghe {
     }
     if (Math.max(...Object.values(muc)) > 0.01) this.coTieng++;
     this.bao({ muc });
+    this.#kiemIm(muc);
     // Có tiếng nói khoảng 40 giây mà không ra chữ nào: bộ nhận dạng bị kẹt, khởi động lại.
     if (this.coTieng > 160) { this.coTieng = 0; this.r?.abort(); this.bao({ canhBao: 'Có tiếng nhưng chưa ra chữ, đang khởi động lại bộ nhận giọng nói.' }); }
   }
@@ -106,7 +123,7 @@ class BoNghe {
         else tam += e.results[i][0].transcript;
       }
       this.tam = tam;
-      this.bao({ chuTam: tam, canhBao: '' });
+      this.bao({ chuTam: tam, canhBao: this.dangBaoIm });
     };
     r.onerror = (e) => {
       if (['not-allowed', 'service-not-allowed'].includes(e.error)) this.loi = 'Chrome chưa cho phép nhận giọng nói. Cho phép micro ở biểu tượng cạnh thanh địa chỉ rồi bấm lại.';
@@ -118,6 +135,7 @@ class BoNghe {
       // Phiên kết thúc giữa câu: giữ lại phần đã nghe thay vì bỏ mất.
       this.#cau(this.tam);
       this.tam = '';
+      if (this.xongDung) return this.xongDung();
       if (this.loi) { const l = this.loi; this.loi = ''; return this.dung(l); }
       if (!this.chay) return;
       // Chrome tự ngắt sau một lúc; mở lại ngay để khỏi mất lời, chỉ giãn ra khi lỗi liên tiếp.
@@ -125,6 +143,21 @@ class BoNghe {
       else setTimeout(() => this.#nhanDang(), Math.min(10_000, 500 * 2 ** this.lanLoi));
     };
     try { r.start(this.track); } catch (e) { this.dung(`Không bật được bộ nhận giọng nói: ${e.message}`); }
+  }
+
+  /** Dừng theo ý người dùng: đợi bộ nhận dạng trả nốt mấy giây cuối, thường là câu chốt của chủ trì. */
+  dungEm() {
+    if (!this.chay) return Promise.resolve();
+    return (this.dangDung ??= (async () => {
+      const r = this.r;
+      if (r) {
+        const xong = new Promise((ok) => { this.xongDung = ok; });
+        this.bao({ canhBao: 'Đang ghi nốt câu cuối...' });
+        try { r.stop(); } catch { this.xongDung(); }
+        await Promise.race([xong, new Promise((ok) => setTimeout(ok, 5000))]);
+      }
+      this.dung();
+    })());
   }
 
   dung(loi = '') {

@@ -2,9 +2,9 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Kho } from './kho.js';
+import { docDanhSach, Kho, themNguoi } from './kho.js';
 import { docLoiThoai } from './loithoai.js';
-import { boDau, docDauViec, taoFileMau, TRUONG } from './word.js';
+import { boDau, demThanhPhan, docDauViec, taoFileMau, TRUONG } from './word.js';
 import { goiClaude } from './ai.js';
 import { kiemChuKy, laySoPhong, traLoiXacMinh, Zoom } from './zoom.js';
 import { DieuPhoi } from './dieuphoi.js';
@@ -46,7 +46,7 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
   rieng.use(express.json({ limit: '30mb' }));
   rieng.use(express.static(path.join(GOC, 'public')));
 
-  const xem = (h) => ({ ...h, dangPhanTich: dp.viecAI.has(h.id), coBienBan: fs.existsSync(kho.duongDan(h.id, 'bien-ban.docx')) });
+  const xem = (h) => ({ ...h, demDuHop: demThanhPhan(h.thanhPhan, h.tongTrieuTap), dangPhanTich: dp.viecAI.has(h.id), coBienBan: fs.existsSync(kho.duongDan(h.id, 'bien-ban.docx')) });
   rieng.param('id', (req, res, next, id) => {
     req.hop = kho.lay(id);
     if (req.hop) next();
@@ -59,13 +59,13 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
 
   rieng.get('/api/hop', (req, res) => res.json(kho.tatCa().map(({ id, ten, trangThai, taoLuc }) => ({ id, ten, trangThai, taoLuc }))));
   rieng.post('/api/hop', boc(async (req, res) => {
-    const { ten, chuTri, link, dsViec, docx, hinhThuc } = req.body;
+    const { ten, chuTri, link, dsViec, docx, hinhThuc, thanhPhan } = req.body;
     if (!ten?.trim()) throw new Error('Chưa nhập tên cuộc họp');
     const soPhong = laySoPhong(link || '');
     if (link?.trim() && !soPhong) throw new Error('Không đọc được số phòng từ link Zoom. Link đúng có dạng https://zoom.us/j/1234567890');
     const file = docx ? Buffer.from(docx, 'base64') : await taoFileMau(ten.trim(), String(dsViec || '').split('\n').map((s) => s.trim()).filter(Boolean));
     const { viec, canhBao } = await docDauViec(file);
-    const h = kho.tao({ ten: ten.trim(), chuTri: chuTri?.trim(), soPhong, hinhThuc: hinhThuc === 'truc_tiep' ? 'truc_tiep' : 'zoom', viec, canhBao }, file);
+    const h = kho.tao({ ten: ten.trim(), chuTri: chuTri?.trim(), soPhong, hinhThuc: hinhThuc === 'truc_tiep' ? 'truc_tiep' : 'zoom', thanhPhan: docDanhSach(thanhPhan), viec, canhBao }, file);
     await dp.xuatWord(h);
     res.json(xem(h));
   }));
@@ -86,7 +86,7 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
     res.json({});
   }));
   rieng.post('/api/hop/:id/nghe', boc(async (req, res) => {
-    dp.themTuMay(req.hop, Array.isArray(req.body.cau) ? req.body.cau.slice(0, 500) : []);
+    dp.themTuMay(req.hop, Array.isArray(req.body.cau) ? req.body.cau.slice(0, 500) : [], req.body.nhap);
     res.json({});
   }));
   rieng.post('/api/hop/:id/loi-thoai', boc(async (req, res) => {
@@ -98,7 +98,7 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
       if (dp.viecAI.has(h.id)) throw new Error('Claude Code đang đọc lời thoại, đợi xong rồi thay');
       // Số thứ tự câu đổi hết nên các căn cứ cũ không còn đúng.
       Object.assign(h, { loiThoai: [], daXuLy: 0, suaTu: null });
-      for (const v of [...h.viec, ...h.ketLuanChung]) v.danChung = [];
+      for (const v of [...h.viec, ...h.ketLuanChung, ...h.thanhPhan]) v.danChung = [];
     }
     for (const c of ds) h.loiThoai.push({ n: h.loiThoai.length + 1, khoa: null, t: null, ...c });
     kho.luu(h);
@@ -114,6 +114,8 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
   rieng.patch('/api/hop/:id', boc(async (req, res) => {
     const h = req.hop;
     if (['zoom', 'truc_tiep'].includes(req.body.hinhThuc)) h.hinhThuc = req.body.hinhThuc;
+    const tong = req.body.tongTrieuTap;
+    if (Number.isInteger(tong) && tong >= 0 && tong < 10_000) { h.tongTrieuTap = tong; h.khoa.tongTrieuTap = true; }
     if (typeof req.body.tomTat === 'string') { h.tomTat = req.body.tomTat.trim(); h.khoa.tomTat = true; }
     if (typeof req.body.ketLuanChung === 'string') {
       h.ketLuanChung = req.body.ketLuanChung.split('\n').map((s) => s.trim()).filter(Boolean)
@@ -122,6 +124,28 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
     }
     await dp.xuatWord(h);
     res.json(xem(h));
+  }));
+  rieng.post('/api/hop/:id/thanh-phan', boc(async (req, res) => {
+    const ds = docDanhSach(req.body.ten);
+    if (!ds.length) throw new Error('Chưa nhập tên người dự họp');
+    // Đang điểm danh theo lời thì người thêm tay vào chung danh sách đó, không biến nó thành danh sách triệu tập.
+    const conLai = req.hop.thanhPhan.filter((p) => !p.xoa);
+    const theoLoi = conLai.length > 0 && conLai.every((p) => p.ngoaiDs);
+    for (const ten of ds) {
+      const p = req.hop.thanhPhan.find((x) => boDau(x.ten) === boDau(ten)) || themNguoi(req.hop, ten);
+      Object.assign(p, { xoa: false, ngoaiDs: theoLoi, tay: true });
+    }
+    await dp.xuatWord(req.hop);
+    res.json(xem(req.hop));
+  }));
+  rieng.patch('/api/hop/:id/thanh-phan/:pid', boc(async (req, res) => {
+    const p = req.hop.thanhPhan.find((x) => x.id === req.params.pid);
+    if (!p) throw new Error('Không thấy người này');
+    if (['chua_ro', 'co_mat', 'vang'].includes(req.body.trangThai)) { p.trangThai = req.body.trangThai; p.khoa = true; }
+    if (typeof req.body.ghiChu === 'string') { p.ghiChu = req.body.ghiChu.trim().slice(0, 300); p.khoa = true; }
+    if (req.body.xoa === true) p.xoa = true;
+    await dp.xuatWord(req.hop);
+    res.json(xem(req.hop));
   }));
   rieng.patch('/api/hop/:id/viec/:vid', boc(async (req, res) => {
     const v = req.hop.viec.find((x) => x.id === req.params.vid);

@@ -33,6 +33,10 @@ Micro của app độc lập với nút tắt tiếng của Zoom: muốn nói ri
 
 Khi tạo cuộc họp, chọn hình thức **Họp trực tiếp tại phòng**. Đặt máy gần người nói, bấm **Nghe họp trên máy này**, cho phép micro. Không cần chia sẻ màn hình. Biên bản ghi "Hình thức: Họp trực tiếp". Một micro thu chung nên không biết chắc ai nói: chủ trì nên gọi tên khi giao việc.
 
+### Điểm danh
+
+Không cần nhập trước. Đầu buổi, chủ trì gọi từng tên, chờ trả lời rồi nhắc lại ("Hùng có mặt", "Tuấn vắng, có phép"), và nói tổng số nếu muốn biết còn thiếu bao nhiêu ("triệu tập 12 người"). Trợ lý tự lập danh sách, điền Có mặt, Vắng hoặc Chưa xác nhận (không nghe thấy trả lời) và ghi vào biên bản. Nếu nhập sẵn **Thành phần triệu tập** khi tạo cuộc họp thì trợ lý chỉ ra được cả người quên gọi tên. Sửa tay được. Trợ lý nhận ra người qua tên được gọi, không nhận ra giọng nói.
+
 ### Muốn biên bản có đúng tên người nói
 
 Cách nghe trên máy không biết chắc ai đang nói, trợ lý đoán qua xưng hô. Nếu phòng họp có bật phụ đề và cho phép lưu: trước khi rời họp, bấm **Save transcript** trong Zoom. File nằm trong `Documents\Zoom`. Sau khi kết thúc, tải file đó vào mục **Dán lời thoại**, đánh dấu **Thay toàn bộ lời thoại đang có**: app lập lại biên bản theo bản có tên.
@@ -86,6 +90,8 @@ Chương trình cập nhật một bản sao trên máy, file gốc của anh kh
 - Khi nghe trên máy, âm thanh được Chrome gửi tới Google để nhận giọng nói; lời thoại dạng chữ được gửi tới Claude. Kiểm tra quy định bảo mật đơn vị trước khi dùng cho họp nội bộ nhạy cảm.
 - Claude Code dùng hạn mức gói Claude của anh. Hết hạn mức thì lời thoại vẫn được lưu, phân tích sẽ thử lại sau.
 - "Thứ Sáu tuần này" được tính theo ngày trợ lý bắt đầu nghe; nếu chỉ dán lời thoại thì tính theo ngày tạo cuộc họp.
+- Câu có chữ "không" cần đọc kỹ: máy có thể nghe tên Hùng thành "không". App nhắc ở từng đầu việc, bấm **Căn cứ** để xem câu gốc.
+- App báo khi loa hoặc micro không có tiếng, giữ phần đang nói dở mỗi 5 giây, và đợi ghi nốt câu cuối khi bấm kết thúc.
 - Dữ liệu nằm trong `data/`, khoá nằm trong `.env`. Cả hai không được đưa lên git (repo này công khai).
 
 ## Kiểm thử

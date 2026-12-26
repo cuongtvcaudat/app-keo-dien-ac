@@ -16,6 +16,7 @@ export class DieuPhoi {
     this.nghi = new Map(); // hopId -> { den, lan } sau khi AI lỗi
     this.ghiWord = new Map();
     for (const h of kho.tatCa()) {
+      kho.chotNhap(h); // máy tắt đột ngột giữa câu
       if (['dang_hop', 'cho_zoom'].includes(h.trangThai)) {
         h.thongBao = 'Chương trình vừa khởi động lại. Bấm nút nghe họp để nghe tiếp.';
         h.trangThai = 'chuan_bi';
@@ -113,15 +114,26 @@ export class DieuPhoi {
   }
 
   /** Lời thoại do trình duyệt trên máy này nghe được. */
-  themTuMay(h, cau) {
+  themTuMay(h, cau, nhap = null) {
     if (this.#luongCua(h.id)) throw new Error('Trợ lý đang nghe qua Zoom rồi.');
     if (h.trangThai !== 'dang_hop') {
       Object.assign(h, { trangThai: 'dang_hop', ngheMay: true, batDau: h.batDau ?? Date.now(), ketThuc: null, thongBao: '' });
       this.kho.luu(h);
     }
+    const khoaMay = (k) => `may:${String(k).slice(0, 60)}`;
     for (const c of cau) {
       // khoa do trình duyệt đặt: gửi lại khi rớt mạng không bị ghi hai lần.
-      this.kho.themCau(h, { khoa: `may:${String(c.khoa).slice(0, 60)}`, ten: String(c.ten || '').slice(0, 60), text: String(c.text || '').slice(0, 5000), t: Date.now() });
+      const khoa = khoaMay(c.khoa);
+      if (h.nhap?.khoa === khoa) h.nhap = null;
+      else this.kho.chotNhap(h); // câu dở của lần nghe trước, không còn được chốt
+      this.kho.themCau(h, { khoa, ten: String(c.ten || '').slice(0, 60), text: String(c.text || '').slice(0, 5000), t: Date.now() });
+    }
+    if (nhap?.khoa && String(nhap.text || '').trim()) {
+      const khoa = khoaMay(nhap.khoa);
+      if (h.loiThoai.some((c) => c.khoa === khoa)) return; // bản nháp tới trễ hơn câu đã chốt
+      if (h.nhap && h.nhap.khoa !== khoa) this.kho.chotNhap(h);
+      h.nhap = { khoa, ten: '', text: String(nhap.text).slice(0, 5000), t: Date.now() };
+      this.kho.luu(h);
     }
   }
 
@@ -183,6 +195,7 @@ export class DieuPhoi {
 
   /** Kết thúc: rà lại toàn bộ lời thoại rồi lập biên bản. */
   async chotHop(h) {
+    this.kho.chotNhap(h);
     Object.assign(h, { trangThai: 'ket_thuc', ketThuc: h.batDau ? h.ketThuc ?? Date.now() : null, thongBao: '' });
     this.kho.luu(h);
     if (h.loiThoai.length) await this.phanTich(h.id, true);

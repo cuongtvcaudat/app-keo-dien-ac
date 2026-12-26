@@ -232,12 +232,29 @@ const ngayGio = (ms) => new Intl.DateTimeFormat('vi-VN', {
 }).formatToParts(ms).reduce((a, p) => ({ ...a, [p.type]: p.value }), {});
 const vietGio = (ms) => { const p = ngayGio(ms); return `${p.hour} giờ ${p.minute}, ngày ${p.day}/${p.month}/${p.year}`; };
 
+const NHAN_DU = { co_mat: 'Có mặt', vang: 'Vắng', chua_ro: 'Chưa xác nhận' };
+export function demThanhPhan(ds, tong = 0) {
+  const nguoi = ds.filter((p) => !p.xoa);
+  const trong = nguoi.filter((p) => !p.ngoaiDs);
+  const dem = (l, t) => l.filter((p) => p.trangThai === t).length;
+  if (!trong.length) {
+    if (!nguoi.length) return tong ? `Triệu tập ${tong}` : '';
+    const moi = nguoi.filter((p) => !p.duThay); // người dự thay không tính vào số triệu tập
+    const thieu = tong - moi.length, thay = dem(nguoi.filter((p) => p.duThay), 'co_mat');
+    return [tong ? `Triệu tập ${tong}` : `Điểm danh ${moi.length} người`, `có mặt ${dem(moi, 'co_mat')}`, `vắng ${dem(moi, 'vang')}`, `chưa xác nhận ${dem(moi, 'chua_ro')}`, thay ? `dự thay ${thay}` : '', thieu > 0 ? `chưa nhắc tên ${thieu}` : ''].filter(Boolean).join(', ');
+  }
+  const ngoai = dem(nguoi.filter((p) => p.ngoaiDs), 'co_mat');
+  return [`Triệu tập ${trong.length}`, `có mặt ${dem(trong, 'co_mat')}`, `vắng ${dem(trong, 'vang')}`, `chưa xác nhận ${dem(trong, 'chua_ro')}`, ngoai ? `ngoài danh sách ${ngoai}` : ''].filter(Boolean).join(', ');
+}
+
 export function taoBienBan(hop, { donVi = '', donViCapTren = '' } = {}) {
   const khongVien = Object.fromEntries(['top', 'bottom', 'left', 'right', 'insideHorizontal', 'insideVertical'].map((k) => [k, { style: BorderStyle.NONE, size: 0, color: 'auto' }]));
   const haiCot = (trai, phai) => new Table({
     columnWidths: [3500, 5571], width: { size: 9071, type: WidthType.DXA }, borders: khongVien,
     rows: [new TableRow({ children: [trai, phai].map((c, i) => new TableCell({ width: { size: [3500, 5571][i], type: WidthType.DXA }, borders: khongVien, children: c })) })]
   });
+  const duHop = hop.thanhPhan.filter((p) => !p.xoa);
+  const coDs = duHop.some((p) => !p.ngoaiDs);
   const viec = hop.viec.filter((v) => !v.xoa);
   const cu = viec.filter((v) => v.viTri);
   const moi = viec.filter((v) => !v.viTri);
@@ -263,7 +280,12 @@ export function taoBienBan(hop, { donVi = '', donViCapTren = '' } = {}) {
         doan(`Thời gian kết thúc: ${hop.ketThuc ? vietGio(hop.ketThuc) : '........................'}`),
         doan(`Hình thức: ${hop.hinhThuc === 'truc_tiep' ? 'Họp trực tiếp' : 'Họp trực tuyến qua Zoom'}`),
         doan(`Chủ trì: ${hop.chuTri || '........................'}`),
-        doan(`Người phát biểu: ${nguoiNoi.join(', ') || '........................'}`),
+        // Họp trực tiếp không biết tên từng người nói: đã có bảng thành phần thì bỏ dòng trống này.
+        ...(nguoiNoi.length || !duHop.length ? [doan(`Người phát biểu: ${nguoiNoi.join(', ') || '........................'}`)] : []),
+        ...(duHop.length ? [
+          doan(`Thành phần tham dự: ${demThanhPhan(duHop, hop.tongTrieuTap)}.`, { keepNext: true }),
+          bangMoi(['STT', 'Họ tên', 'Tham dự', 'Ghi chú'], [760, 3700, 1700, 2911], duHop.map((p, i) => [String(i + 1), p.ten, NHAN_DU[p.trangThai], [p.ngoaiDs && coDs ? 'Ngoài danh sách' : '', p.ghiChu].filter(Boolean).join('. ')]))
+        ] : []),
         muc('I. TÓM TẮT NỘI DUNG'),
         ...(hop.tomTat || '........................').split('\n').map((d) => doan(d, { alignment: AlignmentType.JUSTIFIED })),
         muc('II. TIẾN ĐỘ VÀ KẾT LUẬN TỪNG ĐẦU VIỆC'),

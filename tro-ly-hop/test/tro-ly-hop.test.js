@@ -7,10 +7,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { WebSocketServer } from 'ws';
 import JSZip from 'jszip';
-import { Kho } from '../src/kho.js';
+import { docDanhSach, Kho } from '../src/kho.js';
 import { docLoiThoai } from '../src/loithoai.js';
-import { capNhatWord, docDauViec, taoBienBan, taoFileMau } from '../src/word.js';
-import { ghepKetQua, taoYeuCau, timClaude } from '../src/ai.js';
+import { capNhatWord, demThanhPhan, docDauViec, taoBienBan, taoFileMau } from '../src/word.js';
+import { dienGiaiLoi, ghepKetQua, taoYeuCau, timClaude } from '../src/ai.js';
 import { chuKyRtms, laySoPhong, Zoom } from '../src/zoom.js';
 import { laMayZoom } from '../src/rtms.js';
 import { DieuPhoi } from '../src/dieuphoi.js';
@@ -280,4 +280,134 @@ test('họp trực tiếp: biên bản và yêu cầu AI ghi đúng hình thức
   delete h.hinhThuc;
   assert.match(await xmlCua(await taoBienBan(h)), /Hình thức: Họp trực tuyến qua Zoom</);
   assert.doesNotMatch(taoYeuCau(h, true), /họp trực tiếp/);
+});
+
+test('điểm danh: đủ thiếu, không căn cứ thì bỏ, giữ dòng sửa tay, không trùng người ngoài danh sách', async () => {
+  const thuMuc = tam();
+  const kho = new Kho(thuMuc);
+  const goc = await taoFileMau('H', ['A']);
+  const h = kho.tao({ ten: 'H', thanhPhan: docDanhSach('1. Hùng - Đội 1\n- Tuấn\n\nLan\nBình'), ...(await docDauViec(goc)) }, goc);
+  assert.deepEqual(h.thanhPhan.map((p) => [p.id, p.ten, p.trangThai]), [['P1', 'Hùng - Đội 1', 'chua_ro'], ['P2', 'Tuấn', 'chua_ro'], ['P3', 'Lan', 'chua_ro'], ['P4', 'Bình', 'chua_ro']]);
+  for (const text of ['Hùng đâu', 'Dạ có', 'Tuấn xin nghỉ', 'Nam họp cùng']) kho.themCau(h, { text });
+  assert.match(taoYeuCau(h, false), /"id":"P2","ten":"Tuấn"/);
+  const dd = (id, ten, trang_thai, dan_chung, ghi_chu = '') => ({ id, ten, trang_thai, ghi_chu, dan_chung });
+  const kq = { diem_danh: [dd('P1', 'Hùng', 'co_mat', [1, 2]), dd('P2', 'Tuấn', 'vang', [3], 'Xin nghỉ'), dd('P3', 'Lan', 'vang', []), dd('', 'Nam', 'co_mat', [4]), dd('P99', 'X', 'co_mat', [1])] };
+  assert.equal(ghepKetQua(h, kq, false), 2);
+  h.thanhPhan[3].trangThai = 'co_mat'; h.thanhPhan[3].khoa = true;
+  ghepKetQua(h, { diem_danh: [...kq.diem_danh, dd('P4', 'Bình', 'vang', [1]), dd('', 'nam', 'co_mat', [4])] }, true);
+  assert.deepEqual(h.thanhPhan.map((p) => [p.ten, p.trangThai]), [['Hùng - Đội 1', 'co_mat'], ['Tuấn', 'vang'], ['Lan', 'chua_ro'], ['Bình', 'co_mat'], ['Nam', 'co_mat']]);
+  ghepKetQua(h, { diem_danh: [] }, true); // AI không trả gì thì không xoá kết quả cũ
+  assert.equal(demThanhPhan(h.thanhPhan), 'Triệu tập 4, có mặt 2, vắng 1, chưa xác nhận 1, ngoài danh sách 1');
+  const xml = await xmlCua(await taoBienBan(h));
+  assert.match(xml, /Triệu tập 4, có mặt 2, vắng 1, chưa xác nhận 1, ngoài danh sách 1/);
+  assert.match(xml, /Xin nghỉ/);
+  // Cuộc họp lưu từ bản cũ, chưa có phần điểm danh, vẫn mở và xuất được.
+  delete h.thanhPhan;
+  kho.luu(h);
+  const cu = new Kho(thuMuc).lay(h.id);
+  assert.deepEqual(cu.thanhPhan, []);
+  assert.doesNotMatch(await xmlCua(await taoBienBan(cu)), /Thành phần tham dự/);
+});
+
+test('điểm danh không có danh sách: lập theo lời, rà lại không trùng, tính số chưa nhắc tên', async () => {
+  const kho = new Kho(tam());
+  const goc = await taoFileMau('H', ['A']);
+  const h = kho.tao({ ten: 'H', ...(await docDauViec(goc)) }, goc);
+  for (const text of ['Triệu tập 5 người. Hùng', 'Có', 'Tuấn nghỉ phép', 'Lan đâu']) kho.themCau(h, { text });
+  assert.match(taoYeuCau(h, false), /Không có danh sách triệu tập/);
+  const dd = (id, ten, trang_thai, dan_chung) => ({ id, ten, trang_thai, ghi_chu: '', dan_chung });
+  const lan1 = [dd('', 'Hùng', 'co_mat', [1, 2]), dd('', 'Tuấn', 'vang', [3]), dd('', 'Lan', 'chua_ro', [4])];
+  assert.equal(ghepKetQua(h, { diem_danh: lan1, tong_trieu_tap: 5 }, false), 0);
+  ghepKetQua(h, { diem_danh: [dd('P3', 'Lan', 'co_mat', [4])], tong_trieu_tap: 0 }, false);
+  assert.equal(demThanhPhan(h.thanhPhan, h.tongTrieuTap), 'Triệu tập 5, có mặt 2, vắng 1, chưa xác nhận 0, chưa nhắc tên 2');
+  ghepKetQua(h, { diem_danh: [dd('P3', 'Lan', 'chua_ro', [4]), dd('P2', 'Tuấn', 'vang', [3]), dd('P1', 'Hùng', 'co_mat', [2])], tong_trieu_tap: 5 }, true); // trả ngược thứ tự
+  assert.deepEqual(h.thanhPhan.map((p) => [p.ten, p.trangThai]), [['Hùng', 'co_mat'], ['Tuấn', 'vang'], ['Lan', 'chua_ro']]);
+  assert.doesNotMatch(await xmlCua(await taoBienBan(h)), /Ngoài danh sách/);
+  assert.equal(demThanhPhan(h.thanhPhan), 'Điểm danh 3 người, có mặt 1, vắng 1, chưa xác nhận 1');
+  ghepKetQua(h, { diem_danh: [{ ...dd('', 'Nam', 'co_mat', [3]), du_thay: true }] }, false);
+  assert.equal(demThanhPhan(h.thanhPhan, 5), 'Triệu tập 5, có mặt 1, vắng 1, chưa xác nhận 1, dự thay 1, chưa nhắc tên 2');
+});
+
+test('điểm danh: thêm, sửa, bỏ người bằng tay qua trang', async (t) => {
+  const kho = new Kho(tam());
+  const dp = new DieuPhoi({ kho, zoom: {}, chuKyMs: 1e6, hoiAI: async () => ({}) });
+  let cong;
+  const { rieng } = taoUngDung({ kho, zoom: {}, dp, congRieng: () => cong });
+  const s = rieng.listen(0, '127.0.0.1');
+  await doi(() => s.address());
+  cong = s.address().port;
+  t.after(() => { s.closeAllConnections(); s.close(); clearInterval(dp.dongHo); });
+  const goi = async (u, method, body) => (await fetch(`http://127.0.0.1:${cong}/api/hop${u}`, { method, headers: { 'content-type': 'application/json', 'x-tro-ly': '1' }, body: JSON.stringify(body) })).json();
+  const { id } = await goi('', 'POST', { ten: 'H' });
+  const h = kho.lay(id);
+  for (const text of ['Điểm danh Hùng', 'có', 'Lan']) kho.themCau(h, { text });
+  const kq = { diem_danh: [{ id: '', ten: 'Hùng', trang_thai: 'co_mat', ghi_chu: '', dan_chung: [1, 2] }, { id: '', ten: 'Lan', trang_thai: 'chua_ro', ghi_chu: '', dan_chung: [3] }] };
+  ghepKetQua(h, kq, true);
+  await goi(`/${id}/thanh-phan/P2`, 'PATCH', { trangThai: 'co_mat' });
+  assert.equal((await goi(`/${id}/thanh-phan`, 'POST', { ten: 'Phúc\nhùng' })).demDuHop, 'Điểm danh 3 người, có mặt 2, vắng 0, chưa xác nhận 1');
+  ghepKetQua(h, kq, true); // rà lại: giữ dòng sửa tay và người thêm tay
+  assert.deepEqual(h.thanhPhan.map((p) => [p.ten, p.trangThai]), [['Hùng', 'co_mat'], ['Lan', 'co_mat'], ['Phúc', 'chua_ro']]);
+  assert.equal((await goi(`/${id}/thanh-phan/P3`, 'PATCH', { xoa: true })).demDuHop, 'Điểm danh 2 người, có mặt 2, vắng 0, chưa xác nhận 0');
+  const { id: id2 } = await goi('', 'POST', { ten: 'H2', thanhPhan: 'An' });
+  assert.equal((await goi(`/${id2}/thanh-phan`, 'POST', { ten: 'Bê' })).demDuHop, 'Triệu tập 2, có mặt 0, vắng 0, chưa xác nhận 2');
+});
+
+test('câu nói dở: giữ khi tắt đột ngột, không trùng khi câu được chốt', async (t) => {
+  const thuMuc = tam();
+  const kho = new Kho(thuMuc);
+  const goc = await taoFileMau('H', ['A']);
+  const h = kho.tao({ ten: 'H', ...(await docDauViec(goc)) }, goc);
+  const dp = new DieuPhoi({ kho, zoom: {}, chuKyMs: 1e6, hoiAI: async () => ({}) });
+  t.after(() => clearInterval(dp.dongHo));
+  const chu = (x) => x.loiThoai.map((c) => c.text);
+  dp.themTuMay(h, [], { khoa: 'p:1', text: 'trạm một' });
+  dp.themTuMay(h, [], { khoa: 'p:1', text: 'trạm một xong' });
+  assert.deepEqual([chu(h), h.nhap.text], [[], 'trạm một xong']);
+  dp.themTuMay(h, [{ khoa: 'p:1', text: 'Trạm một xong rồi', ten: 'Người trong Zoom' }]);
+  dp.themTuMay(h, [], { khoa: 'p:1', text: 'trạm một' }); // bản nháp tới trễ
+  assert.deepEqual([chu(h), h.nhap], [['Trạm một xong rồi'], null]);
+  dp.themTuMay(h, [], { khoa: 'p:2', text: 'câu dở' });
+  dp.themTuMay(h, [{ khoa: 'q:1', text: 'mở lại tab' }]); // tab cũ bị đóng, nghe lại từ tab mới
+  assert.deepEqual(chu(h), ['Trạm một xong rồi', 'câu dở', 'mở lại tab']);
+  dp.themTuMay(h, [], { khoa: 'q:2', text: 'mất điện' });
+  const kho2 = new Kho(thuMuc);
+  const dp2 = new DieuPhoi({ kho: kho2, zoom: {}, chuKyMs: 1e6, hoiAI: async () => ({}) });
+  t.after(() => clearInterval(dp2.dongHo));
+  assert.equal(chu(kho2.lay(h.id)).at(-1), 'mất điện');
+  await dp.ketThuc(h);
+  assert.deepEqual([chu(h).at(-1), h.nhap], ['mất điện', null]);
+});
+
+test('lỗi Claude Code được diễn giải, vẫn giữ nguyên văn', () => {
+  assert.match(dienGiaiLoi('Not logged in · Please run /login'), /chưa đăng nhập.*Please run \/login/);
+  assert.match(dienGiaiLoi("You've hit your limit · resets 3pm"), /hết hạn mức.*resets 3pm/);
+  assert.match(dienGiaiLoi('Claude AI usage limit reached'), /hết hạn mức/);
+  assert.match(dienGiaiLoi('getaddrinfo ENOTFOUND api.anthropic.com'), /Kiểm tra mạng/);
+  assert.equal(dienGiaiLoi('khác'), 'Claude Code lỗi: khác');
+});
+
+test('tổng số triệu tập sửa tay thì AI không ghi đè', async () => {
+  const kho = new Kho(tam());
+  const goc = await taoFileMau('H', ['A']);
+  const h = kho.tao({ ten: 'H', ...(await docDauViec(goc)) }, goc);
+  ghepKetQua(h, { tong_trieu_tap: 2 }, false);
+  assert.equal(h.tongTrieuTap, 2);
+  Object.assign(h, { tongTrieuTap: 12 }).khoa.tongTrieuTap = true;
+  ghepKetQua(h, { tong_trieu_tap: 2 }, true);
+  assert.equal(h.tongTrieuTap, 12);
+});
+
+test('họp không điểm danh thì không tự lập danh sách; tên đã biết được gửi kèm', async () => {
+  const kho = new Kho(tam());
+  const goc = await taoFileMau('H', ['A']);
+  const h = kho.tao({ ten: 'H', chuTri: 'Minh', ...(await docDauViec(goc)) }, goc);
+  kho.themCau(h, { ten: 'Người trong Zoom', text: 'em Hùng báo cáo trạm một' });
+  const kq = { diem_danh: [{ id: '', ten: 'Hùng', trang_thai: 'co_mat', ghi_chu: '', dan_chung: [1] }] };
+  ghepKetQua(h, kq, true);
+  assert.equal(h.thanhPhan.length, 0);
+  h.viec[0].phuTrach = 'Lan';
+  assert.match(taoYeuCau(h, true), /<ten_nguoi>Minh, Lan<\/ten_nguoi>/);
+  kho.themCau(h, { text: 'điểm danh nhé' });
+  ghepKetQua(h, kq, true);
+  assert.equal(h.thanhPhan.length, 1);
 });
