@@ -1,0 +1,21 @@
+{
+  "name": "tro-ly-hop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Trợ lý họp Zoom: nghe lời thoại trực tiếp, rút kết luận, cập nhật file Word và lập biên bản",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/server.js",
+    "test": "node --test --test-timeout=30000 --test-force-exit"
+  },
+  "engines": {
+    "node": ">=22.9"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "docx": "^9.21.0",
+    "express": "^4.22.3",
+    "jszip": "^3.10.2",
+    "ws": "^8.23.4"
+  }
+}
