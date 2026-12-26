@@ -1,0 +1,22 @@
+name: TẠM - thử giọng nói
+on: { pull_request: { paths: ['.github/tam/**'] } }
+permissions: { contents: read }
+jobs:
+  noi:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - shell: bash
+        run: |
+          pip install -q gTTS imageio-ffmpeg
+          python -X utf8 -c "
+          from gtts import gTTS
+          gTTS('Chào các đồng chí. Hùng báo cáo tiến độ trạm A đi. Dạ trạm A đổ móng xong tám mươi phần trăm, còn thiếu thép. Hùng phải xong trạm A trước ngày mùng năm tháng một. Lan cấp thép trong thứ hai tuần sau. Chốt như vậy.', lang='vi').save('a.mp3')
+          import imageio_ffmpeg,subprocess
+          subprocess.check_call([imageio_ffmpeg.get_ffmpeg_exe(),'-y','-i','a.mp3','-af','apad=pad_dur=3','-ar','48000','-ac','1','a.wav'])"
+          (cd tro-ly-hop && npm ci --silent && (node src/server.js > ../sv.log 2>&1 &))
+          cd .github/tam && npm init -y >/dev/null && PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 npm i -s playwright
+          sleep 2; node giong-noi.mjs "$(cygpath -w "$GITHUB_WORKSPACE/a.wav")"

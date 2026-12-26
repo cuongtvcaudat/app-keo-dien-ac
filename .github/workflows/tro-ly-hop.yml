@@ -1,0 +1,61 @@
+name: Trợ lý họp
+on:
+  pull_request:
+    paths: ['tro-ly-hop/**', '.github/workflows/tro-ly-hop.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: tro-ly-hop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+
+  cai-dat-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cài bằng đúng lệnh người dùng chạy (Windows PowerShell 5.1, máy không có Node)
+        shell: powershell
+        env:
+          TLH_KHONG_HOI: '1'
+          TLH_NHANH: ${{ github.head_ref }}
+        run: |
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -notmatch 'nodejs|npm' }) -join ';'
+          Get-Content -Raw tro-ly-hop\cai-dat.ps1 | Invoke-Expression
+          if (-not (Test-Path "$env:LOCALAPPDATA\TroLyHop\node\node.exe")) { throw 'thiếu Node riêng' }
+          if (-not (Test-Path "$env:USERPROFILE\.local\bin\claude.exe")) { throw 'thiếu Claude Code' }
+          # Chạy lần hai: cập nhật phải giữ dữ liệu
+          New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\TroLyHop\data" | Out-Null
+          Set-Content "$env:LOCALAPPDATA\TroLyHop\data\giu.txt" 'x'
+          Get-Content -Raw tro-ly-hop\cai-dat.ps1 | Invoke-Expression
+          if (-not (Test-Path "$env:LOCALAPPDATA\TroLyHop\data\giu.txt")) { throw 'mất dữ liệu khi cập nhật' }
+      - name: Chạy chay.bat và gọi thử Claude Code
+        shell: powershell
+        env:
+          TLH_KHONG_HOI: '1'
+        run: |
+          $d = "$env:LOCALAPPDATA\TroLyHop"
+          Start-Process cmd.exe -ArgumentList '/c', "`"$d\chay.bat`" > `"$env:RUNNER_TEMP\log.txt`" 2>&1"
+          for ($i = 0; $i -lt 30; $i++) { try { $r = Invoke-RestMethod http://localhost:3000/api/he-thong; break } catch { Start-Sleep 1 } }
+          Get-Content "$env:RUNNER_TEMP\log.txt"
+          if ($null -eq $r) { throw 'app không chạy' }
+          $h = @{ 'x-tro-ly' = '1' }
+          $m = Invoke-RestMethod http://localhost:3000/api/hop -Method Post -Headers $h -ContentType 'application/json' -Body '{"ten":"Thu","dsViec":"Viec A"}'
+          Invoke-RestMethod "http://localhost:3000/api/hop/$($m.id)/loi-thoai" -Method Post -Headers $h -ContentType 'application/json' -Body '{"noiDung":"An: xong 80%"}' | Out-Null
+          # Máy này không đăng nhập Claude: phải gọi được chương trình và nhận lỗi đăng nhập, không phải lỗi "không tìm thấy".
+          for ($i = 0; $i -lt 60; $i++) { $x = Invoke-RestMethod "http://localhost:3000/api/hop/$($m.id)"; if ($x.loiAI) { break }; Start-Sleep 1 }
+          Write-Host "loiAI: $($x.loiAI)"
+          if ($x.loiAI -notmatch 'login|log in|API key|authenticat') { throw 'không gọi được Claude Code' }
+          Invoke-WebRequest -UseBasicParsing "http://localhost:3000/api/hop/$($m.id)/bien-ban.docx" -OutFile "$env:RUNNER_TEMP\bb.docx"
