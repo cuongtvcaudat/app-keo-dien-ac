@@ -10,7 +10,7 @@ import JSZip from 'jszip';
 import { Kho } from '../src/kho.js';
 import { docLoiThoai } from '../src/loithoai.js';
 import { capNhatWord, docDauViec, taoBienBan, taoFileMau } from '../src/word.js';
-import { ghepKetQua, taoYeuCau } from '../src/ai.js';
+import { ghepKetQua, taoYeuCau, timClaude } from '../src/ai.js';
 import { chuKyRtms, laySoPhong, Zoom } from '../src/zoom.js';
 import { laMayZoom } from '../src/rtms.js';
 import { DieuPhoi } from '../src/dieuphoi.js';
@@ -240,4 +240,32 @@ test('AI lỗi thì giữ nguyên dữ liệu, giãn thời gian thử lại', a
   assert.equal(lan, 1);
   assert.equal(h.daXuLy, 0);
   assert.equal(h.viec[0].tienDo, '');
+});
+
+test('file Save transcript của Zoom có tên người nói', () => {
+  const mong = [{ ten: 'Chị Lan', text: 'Xong rồi ạ còn thép' }, { ten: 'Anh B', text: 'Tốt' }];
+  assert.deepEqual(docLoiThoai('[Chị Lan] 09:00:12\nXong rồi ạ\ncòn thép\n\n[Anh B] 09:00:20\nTốt\n'), mong);
+  assert.deepEqual(docLoiThoai('Chị Lan  09:00:12 AM\nXong rồi ạ\ncòn thép\nAnh B 09:00:20\nTốt'), mong);
+});
+
+test('tìm Claude Code trên Windows', () => {
+  const env = { USERPROFILE: 'C:\\U', APPDATA: 'C:\\A' };
+  const thu = (f) => timClaude('claude', { nen: 'win32', env, co: (x) => x.endsWith(f) });
+  assert.deepEqual(thu('.local\\bin\\claude.exe'), ['C:\\U\\.local\\bin\\claude.exe']);
+  assert.equal(thu('cli.js')[0], process.execPath);
+  assert.deepEqual(thu('khong'), ['claude']);
+  assert.deepEqual(timClaude('claude', { nen: 'linux' }), ['claude']);
+});
+
+test('nghe trên máy: gửi lại không bị trùng câu', async (t) => {
+  const kho = new Kho(tam());
+  const goc = await taoFileMau('H', ['A']);
+  const h = kho.tao({ ten: 'H', ...(await docDauViec(goc)) }, goc);
+  const dp = new DieuPhoi({ kho, zoom: {}, chuKyMs: 1e6, hoiAI: async () => ({}) });
+  t.after(() => clearInterval(dp.dongHo));
+  dp.themTuMay(h, []);
+  assert.equal(h.trangThai, 'dang_hop');
+  dp.themTuMay(h, [{ khoa: 'p:1', text: 'một', ten: 'Người trong Zoom' }]);
+  dp.themTuMay(h, [{ khoa: 'p:1', text: 'một' }, { khoa: 'p:2', text: 'hai' }]);
+  assert.deepEqual(h.loiThoai.map((c) => c.text), ['một', 'hai']);
 });

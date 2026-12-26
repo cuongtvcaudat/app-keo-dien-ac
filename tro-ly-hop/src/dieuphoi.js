@@ -17,7 +17,7 @@ export class DieuPhoi {
     this.ghiWord = new Map();
     for (const h of kho.tatCa()) {
       if (['dang_hop', 'cho_zoom'].includes(h.trangThai)) {
-        h.thongBao = 'Chương trình vừa khởi động lại. Bấm "Cho trợ lý vào họp" để nghe tiếp.';
+        h.thongBao = 'Chương trình vừa khởi động lại. Bấm nút nghe họp để nghe tiếp.';
         h.trangThai = 'chuan_bi';
         kho.luu(h);
       }
@@ -110,6 +110,19 @@ export class DieuPhoi {
       h.thongBao = 'Zoom chưa phản hồi. Kiểm tra: anh đã vào họp bằng đúng tài khoản, có tên trong lời mời, chủ phòng đã bấm cho phép.';
       this.kho.luu(h);
     }, CHO_ZOOM_MS).unref();
+  }
+
+  /** Lời thoại do trình duyệt trên máy này nghe được. */
+  themTuMay(h, cau) {
+    if (this.#luongCua(h.id)) throw new Error('Trợ lý đang nghe qua Zoom rồi.');
+    if (h.trangThai !== 'dang_hop') {
+      Object.assign(h, { trangThai: 'dang_hop', ngheMay: true, batDau: h.batDau ?? Date.now(), ketThuc: null, thongBao: '' });
+      this.kho.luu(h);
+    }
+    for (const c of cau) {
+      // khoa do trình duyệt đặt: gửi lại khi rớt mạng không bị ghi hai lần.
+      this.kho.themCau(h, { khoa: `may:${String(c.khoa).slice(0, 60)}`, ten: String(c.ten || '').slice(0, 60), text: String(c.text || '').slice(0, 5000), t: Date.now() });
+    }
   }
 
   #luongCua(hopId) { return [...this.luong.values()].find((x) => x.hopId === hopId); }

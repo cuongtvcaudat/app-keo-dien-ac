@@ -85,10 +85,21 @@ export function taoUngDung({ kho, zoom, dp, congRieng }) {
     dp.ketThuc(req.hop).catch(() => {}); // lỗi AI hiện trên trang
     res.json({});
   }));
+  rieng.post('/api/hop/:id/nghe', boc(async (req, res) => {
+    dp.themTuMay(req.hop, Array.isArray(req.body.cau) ? req.body.cau.slice(0, 500) : []);
+    res.json({});
+  }));
   rieng.post('/api/hop/:id/loi-thoai', boc(async (req, res) => {
     const ds = docLoiThoai(String(req.body.noiDung || ''));
     if (!ds.length) throw new Error('Không đọc được câu nào');
     const h = req.hop;
+    if (req.body.thayThe) {
+      if (h.trangThai === 'dang_hop') throw new Error('Kết thúc cuộc họp trước rồi mới thay lời thoại');
+      if (dp.viecAI.has(h.id)) throw new Error('Claude Code đang đọc lời thoại, đợi xong rồi thay');
+      // Số thứ tự câu đổi hết nên các căn cứ cũ không còn đúng.
+      Object.assign(h, { loiThoai: [], daXuLy: 0, suaTu: null });
+      for (const v of [...h.viec, ...h.ketLuanChung]) v.danChung = [];
+    }
     for (const c of ds) h.loiThoai.push({ n: h.loiThoai.length + 1, khoa: null, t: null, ...c });
     kho.luu(h);
     dp.phanTich(h.id, true).catch(() => {});

@@ -33,6 +33,7 @@ td select{min-width:120px;padding:6px;font-size:15px}
 .dc{border:0;background:none;color:var(--chinh);padding:4px 6px;min-height:28px;font-size:14px;text-decoration:underline}
 #loithoai{max-height:460px;overflow:auto;position:relative}#loithoai p{margin:0;padding:6px 8px;border-radius:4px}#loithoai p.sang{background:var(--vangnen)}
 #loithoai b{color:var(--chinh)}.so{color:var(--mo);font-size:13px;font-variant-numeric:tabular-nums}
+.chon{display:flex;gap:8px;align-items:center;margin:0 0 12px;font-weight:400;min-height:42px}.chon input{width:20px;height:20px;margin:0}.vach{display:flex;gap:8px;align-items:center;margin:0;font-weight:400}.vach meter{width:120px}#dang-nghe{margin-bottom:12px}ol{margin:8px 0;padding-left:22px}
 ul.ds{list-style:none;margin:0;padding:0}ul.ds button{width:100%;justify-content:space-between;gap:12px;margin-bottom:8px;text-align:left}
 @media(max-width:800px){.hai{grid-template-columns:minmax(0,1fr)}main{padding:12px}}
 </style>
@@ -59,8 +60,15 @@ ul.ds{list-style:none;margin:0;padding:0}ul.ds button{width:100%;justify-content
 <section>
 <h2 id="ten"></h2>
 <div id="baos" aria-live="polite"></div>
+<div id="dang-nghe" hidden>
+<p class="bao" style="font-weight:600">Trợ lý đang nghe. Giữ trang này mở đến hết họp.</p>
+<div class="hang"><label class="vach">Tiếng Zoom<meter id="muc-zoom" max="0.2"></meter></label><label class="vach">Micro<meter id="muc-mic" max="0.2"></meter></label>
+<button id="tat-mic" aria-pressed="false">Tắt micro</button><button id="dung-nghe">Tạm dừng nghe</button></div>
+<p id="chu-tam" class="goiy" style="min-height:3em"></p></div>
+<div class="hang" style="margin-bottom:12px"><button id="nghe" class="chinh">Nghe họp trên máy này</button><label class="chon"><input type="checkbox" id="co-mic" checked> Nghe cả micro của tôi</label></div>
+<details id="huong-dan" style="margin-bottom:12px"><summary>Cách bật nghe</summary><ol><li>Mở Zoom và vào họp trên máy tính này như bình thường.</li><li>Bấm "Nghe họp trên máy này".</li><li>Chrome hiện bảng chọn: chọn <b>Toàn bộ màn hình</b>, bật <b>Chia sẻ cả âm thanh hệ thống</b>, bấm Chia sẻ. App chỉ lấy tiếng, không lưu hình.</li><li>Thấy vạch "Tiếng Zoom" nhảy và chữ hiện ra là được.</li></ol></details>
 <div class="hang">
-<button id="vao" class="chinh">Cho trợ lý vào họp</button>
+<button id="vao">Nghe qua Zoom RTMS (trả phí)</button>
 <button id="ket">Kết thúc và lập biên bản</button>
 <button id="lai">Rà lại toàn bộ</button>
 <a id="tai1" class="nut">Tải file đầu việc</a><a id="tai2" class="nut">Tải biên bản</a>
@@ -72,9 +80,10 @@ ul.ds{list-style:none;margin:0;padding:0}ul.ds button{width:100%;justify-content
 <label>Tóm tắt cuộc họp <span class="goiy">(có sau khi kết thúc)</span><textarea id="tt" rows="6"></textarea></label></section>
 <section><h2>Lời thoại</h2><div id="loithoai" tabindex="0"></div>
 <details style="margin-top:12px"><summary>Dán lời thoại hoặc tải file .vtt/.txt</summary>
-<form id="dan" style="margin-top:10px"><label>File<input type="file" name="file" accept=".vtt,.txt"></label><label>Hoặc dán vào đây<textarea name="noiDung" rows="5" placeholder="Tên người nói: nội dung"></textarea></label><button>Đưa vào và phân tích</button></form></details></section>
+<form id="dan" style="margin-top:10px"><label>File<input type="file" name="file" accept=".vtt,.txt"></label><label class="chon"><input type="checkbox" name="thayThe"> Thay toàn bộ lời thoại đang có</label><label>Hoặc dán vào đây<textarea name="noiDung" rows="5" placeholder="Tên người nói: nội dung"></textarea></label><button>Đưa vào và phân tích</button></form></details></section>
 </div></div>
 </main>
+<script src="nghe.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const TT = { chuan_bi: 'Chuẩn bị', cho_zoom: 'Chờ Zoom cho phép', dang_hop: 'Đang họp', ket_thuc: 'Đã kết thúc' };
@@ -103,6 +112,10 @@ async function danhSach() {
   $('#ds').replaceChildren(...(ds.length ? ds.map((h) => the('li', {}, the('button', { onclick: () => { location.hash = h.id; } }, the('span', { textContent: h.ten }), the('span', { className: 'goiy', textContent: `${TT[h.trangThai]} · ${new Date(h.taoLuc).toLocaleDateString('vi-VN')}` })))) : [the('li', { className: 'goiy', textContent: 'Chưa có cuộc họp nào.' })]));
 }
 function chuyen() {
+  if (boNghe?.chay && location.hash.slice(1) !== boNghe.hopId) {
+    if (!confirm('Trợ lý đang nghe cuộc họp. Rời trang này sẽ ngừng nghe. Vẫn rời?')) { history.replaceState(null, '', `#${boNghe.hopId}`); return; }
+    boNghe.dung();
+  }
   nguon?.close(); nguon = null; hop = null; baoLoi(null);
   const id = location.hash.slice(1);
   $('#trang-ds').hidden = !!id; $('#trang-hop').hidden = true; $('#ve').hidden = !id;
@@ -112,6 +125,46 @@ function chuyen() {
   nguon.onmessage = (e) => { hop = JSON.parse(e.data); $('#trang-hop').hidden = false; ve(); };
   nguon.onerror = () => { if (!hop) baoLoi(new Error('Không mở được cuộc họp này.')); };
 }
+
+// ----- Nghe trên máy -----
+let boNghe = null, canhBaoNghe = '', hangDoi = [], dangGui = null;
+const phien = Math.random().toString(36).slice(2);
+let soCau = 0;
+/** Gửi lần lượt; lỗi thì giữ lại trong hàng đợi để gửi lại, không mất câu nào. */
+function guiCau() {
+  return (dangGui ??= (async () => {
+    try {
+      while (hangDoi.length) {
+        const id = hangDoi[0].hopId, lo = hangDoi.filter((c) => c.hopId === id).slice(0, 100);
+        await goi(`/api/hop/${id}/nghe`, 'POST', { cau: lo });
+        hangDoi = hangDoi.filter((c) => !lo.includes(c));
+        baoLoi(null);
+      }
+    } catch (e) { baoLoi(e); } finally { dangGui = null; }
+  })());
+}
+setInterval(() => { if (hangDoi.length) guiCau(); }, 5000);
+$('#nghe').onclick = lam(async () => {
+  const id = hop.id, mic = $('#co-mic').checked;
+  canhBaoNghe = '';
+  const b = new BoNghe({
+    goiCau: (text, ten) => { hangDoi.push({ hopId: id, khoa: `${phien}:${++soCau}`, text, ten }); guiCau(); },
+    bao: (x) => {
+      if (x.muc) { $('#muc-zoom').value = x.muc.zoom || 0; $('#muc-mic').value = x.muc.mic || 0; }
+      if (x.chuTam !== undefined) $('#chu-tam').textContent = x.chuTam;
+      if (x.canhBao !== undefined && x.canhBao !== canhBaoNghe) { canhBaoNghe = x.canhBao; if (hop) ve(); }
+      if (x.dung) { canhBaoNghe = ''; if (x.loi) baoLoi(new Error(x.loi)); if (hop) ve(); }
+    }
+  });
+  b.hopId = id;
+  await b.batDau({ zoom: true, mic });
+  boNghe = b;
+  $('#tat-mic').hidden = !mic; $('#tat-mic').textContent = 'Tắt micro'; $('#tat-mic').setAttribute('aria-pressed', 'false');
+  await goi(`/api/hop/${id}/nghe`, 'POST', { cau: [] });
+});
+$('#dung-nghe').onclick = () => boNghe?.dung();
+$('#tat-mic').onclick = (e) => { const tat = e.target.getAttribute('aria-pressed') !== 'true'; boNghe.tatMic(tat); e.target.setAttribute('aria-pressed', tat); e.target.textContent = tat ? 'Bật micro' : 'Tắt micro'; };
+addEventListener('beforeunload', (e) => { if (boNghe?.chay || hangDoi.length) e.preventDefault(); });
 
 const dat = (o, v) => { if (document.activeElement !== o && !o.dataset.dang && o.value !== v) o.value = v; };
 function oSua(gui) {
@@ -162,13 +215,17 @@ function veLoiThoai() {
 function ve() {
   $('#ten').textContent = `${hop.ten} (${TT[hop.trangThai]})`;
   const b = [];
+  const ngheO = boNghe?.chay && boNghe.hopId === hop.id;
+  if (hop.trangThai === 'dang_hop' && hop.ngheMay && !ngheO) b.push(['Trợ lý đang tạm dừng nghe. Bấm "Nghe họp trên máy này" để nghe tiếp.', 'vang']);
+  if (canhBaoNghe) b.push([canhBaoNghe, 'vang']);
   if (hop.thongBao) b.push([hop.thongBao, hop.trangThai === 'dang_hop' ? '' : 'vang']);
   if (hop.dangPhanTich) b.push(['Claude Code đang đọc lời thoại...', '']);
   if (hop.loiAI) b.push([hop.loiAI, 'do']);
   if (hop.loiWord) b.push([hop.loiWord, 'do']);
   hop.canhBao.forEach((x) => b.push([x, 'vang']));
   $('#baos').replaceChildren(...b.map(([textContent, c]) => the('p', { className: `bao ${c}`, textContent })));
-  $('#vao').hidden = !hop.soPhong || ['dang_hop', 'cho_zoom'].includes(hop.trangThai);
+  $('#dang-nghe').hidden = !ngheO; $('#nghe').parentElement.hidden = $('#huong-dan').hidden = ngheO || (hop.trangThai === 'dang_hop' && !hop.ngheMay);
+  $('#vao').hidden = !zoom.cauHinhZoom || ngheO || !hop.soPhong || ['dang_hop', 'cho_zoom'].includes(hop.trangThai);
   $('#vao').disabled = !zoom.dangNhapZoom; $('#vao').title = zoom.dangNhapZoom ? '' : 'Cần kết nối Zoom trước';
   $('#ket').hidden = hop.trangThai === 'ket_thuc';
   $('#lai').disabled = hop.dangPhanTich || !hop.loiThoai.length;
@@ -186,10 +243,10 @@ $('#tao').onsubmit = lam(async (e) => {
 });
 $('#dan').onsubmit = lam(async (e) => {
   const f = new FormData(e.target), file = f.get('file');
-  await goi(`/api/hop/${hop.id}/loi-thoai`, 'POST', { noiDung: file?.size ? await file.text() : f.get('noiDung') }); e.target.reset();
+  await goi(`/api/hop/${hop.id}/loi-thoai`, 'POST', { noiDung: file?.size ? await file.text() : f.get('noiDung'), thayThe: f.has('thayThe') }); e.target.reset();
 });
 $('#vao').onclick = lam(() => goi(`/api/hop/${hop.id}/vao-hop`, 'POST'));
-$('#ket').onclick = lam(() => goi(`/api/hop/${hop.id}/ket-thuc`, 'POST'));
+$('#ket').onclick = lam(async () => { boNghe?.dung(); await guiCau(); if (hangDoi.length) throw new Error('Còn câu chưa lưu được. Kiểm tra cửa sổ chạy trợ lý rồi bấm lại.'); await goi(`/api/hop/${hop.id}/ket-thuc`, 'POST'); });
 $('#lai').onclick = lam(() => goi(`/api/hop/${hop.id}/phan-tich`, 'POST'));
 $('#ve').onclick = () => { location.hash = ''; };
 addEventListener('hashchange', chuyen);

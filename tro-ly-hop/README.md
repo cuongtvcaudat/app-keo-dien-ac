@@ -4,21 +4,34 @@ Trước họp nạp file Word đầu việc → trong họp trợ lý nghe lờ
 
 Chưa làm: nối sang web theo dõi tiến độ.
 
-## Chạy thử ngay, chưa cần Zoom
+## Cài một lần (Windows)
 
-Cần [Node.js](https://nodejs.org) 22.9 trở lên và Claude Code đã đăng nhập (gõ `claude` một lần để đăng nhập).
+1. Cài [Node.js](https://nodejs.org) bản LTS (22.9 trở lên) và Google Chrome (135 trở lên).
+2. Cài Claude Code: mở PowerShell, dán `irm https://claude.ai/install.ps1 | iex`, rồi gõ `claude` một lần để đăng nhập.
+3. Tải mã nguồn về, giải nén, mở thư mục `tro-ly-hop`, bấm đúp **`chay.bat`**. Bảng điều khiển tự mở ở http://localhost:3000.
 
-```
-cd tro-ly-hop
-npm install
-npm start
-```
+Máy khác Windows: `npm install`, `npm start`, rồi mở địa chỉ trên bằng Chrome.
 
-Mở http://localhost:3000, tạo cuộc họp, mở mục **Dán lời thoại hoặc tải file .vtt/.txt**.
+## Cách dùng chính: nghe họp ngay trên máy (không tốn thêm phí)
 
-Trên Windows nên cài Claude Code bằng bộ cài gốc (`irm https://claude.ai/install.ps1 | iex` trong PowerShell). Bản cài bằng npm là file `.cmd`, chương trình không gọi được. Nếu vẫn báo không tìm thấy, điền đường dẫn đầy đủ tới `claude.exe` vào `CLAUDE_BIN` trong `.env`.
+Không cần mua RTMS, không cần chủ phòng bấm cho phép trong Zoom, dùng được cả với họp do người khác tạo.
 
-## Cho trợ lý nghe trực tiếp trong Zoom
+1. Tạo cuộc họp trong app: nạp file Word hoặc gõ đầu việc, ghi tên chủ trì.
+2. Báo mọi người biết cuộc họp có ghi lời thoại.
+3. Vào họp Zoom trên máy đó như bình thường.
+4. Bấm **Nghe họp trên máy này** → chọn **Toàn bộ màn hình** → bật **Chia sẻ cả âm thanh hệ thống** → Chia sẻ. App chỉ lấy tiếng, không lưu hình.
+5. Thấy vạch "Tiếng Zoom" nhảy và chữ hiện ra là được. Giữ trang mở đến hết họp.
+6. Bấm **Kết thúc và lập biên bản**, đọc lại rồi tải file.
+
+Micro của app độc lập với nút tắt tiếng của Zoom: muốn nói riêng thì bấm **Tắt micro** trong app.
+
+### Muốn biên bản có đúng tên người nói
+
+Cách nghe trên máy không biết chắc ai đang nói, trợ lý đoán qua xưng hô. Nếu phòng họp có bật phụ đề và cho phép lưu: trước khi rời họp, bấm **Save transcript** trong Zoom. File nằm trong `Documents\Zoom`. Sau khi kết thúc, tải file đó vào mục **Dán lời thoại**, đánh dấu **Thay toàn bộ lời thoại đang có**: app lập lại biên bản theo bản có tên.
+
+## Cách nâng cao, trả phí: nghe qua Zoom RTMS
+
+Có tên người nói ngay trong lúc họp, không cần bật chia sẻ âm thanh. Không bắt buộc.
 
 ### Vì sao không phải là một "người" trong danh sách tham dự
 
@@ -62,7 +75,7 @@ Chương trình cập nhật một bản sao trên máy, file gốc của anh kh
 ## Lưu ý
 
 - **Phải đọc lại biên bản trước khi ký.** Nhận dạng tiếng Việt có thể sai tên riêng, số liệu.
-- Lời thoại được gửi tới Zoom và Claude để xử lý. Kiểm tra quy định bảo mật đơn vị trước khi dùng cho họp nội bộ nhạy cảm.
+- Khi nghe trên máy, âm thanh được Chrome gửi tới Google để nhận giọng nói; lời thoại dạng chữ được gửi tới Claude. Kiểm tra quy định bảo mật đơn vị trước khi dùng cho họp nội bộ nhạy cảm.
 - Claude Code dùng hạn mức gói Claude của anh. Hết hạn mức thì lời thoại vẫn được lưu, phân tích sẽ thử lại sau.
 - "Thứ Sáu tuần này" được tính theo ngày trợ lý bắt đầu nghe; nếu chỉ dán lời thoại thì tính theo ngày tạo cuộc họp.
 - Dữ liệu nằm trong `data/`, khoá nằm trong `.env`. Cả hai không được đưa lên git (repo này công khai).

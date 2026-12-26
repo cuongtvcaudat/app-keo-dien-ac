@@ -241,7 +241,7 @@ export function taoBienBan(hop, { donVi = '', donViCapTren = '' } = {}) {
   const viec = hop.viec.filter((v) => !v.xoa);
   const cu = viec.filter((v) => v.viTri);
   const moi = viec.filter((v) => !v.viTri);
-  const nguoiNoi = [...new Set(hop.loiThoai.map((c) => c.ten).filter(Boolean))];
+  const nguoiNoi = [...new Set(hop.loiThoai.map((c) => c.ten).filter((t) => t && !['Người trong Zoom', 'Micro máy này'].includes(t)))];
   const muc = (t) => doan(t, { spacing: { before: 200, after: 80 }, keepNext: true }, { bold: true });
   const chuaChot = viec.filter((v) => v.trangThai !== 'da_chot').length;
   const rong = [760, 2000, 1300, 1450, 1500, 2061];

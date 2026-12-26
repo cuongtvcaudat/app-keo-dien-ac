@@ -1,6 +1,8 @@
 // Gọi Claude Code chạy ngầm (claude -p) để rút tiến độ và kết luận từ lời thoại.
 import { spawn } from 'node:child_process';
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { TRUONG } from './word.js';
 
 const chuoi = { type: 'string' };
@@ -37,6 +39,7 @@ Quy tắc:
 - Mỗi mục phải kèm dan_chung là số thứ tự câu có thật làm căn cứ.
 - Khi ý kiến trái nhau hoặc được đính chính, lấy ý cuối cùng mà chủ trì chốt. Ý kiến của thành viên mà chủ trì chưa đồng ý thì chưa phải kết luận.
 - trang_thai là "da_chot" chỉ khi chủ trì đã chốt hoặc đồng ý rõ ràng; còn lại là "dang_ban".
+- Tên "Người trong Zoom" là nhiều người khác nhau, "Micro máy này" là người dùng máy ghi, "Không rõ" là chưa biết ai. Với các tên này, nhận ra người nói qua nội dung và cách xưng hô (ví dụ "Hùng báo cáo đi" rồi "Dạ em..."), không ghi các tên này vào phu_trach. Lời thoại có thể thiếu dấu câu.
 - Nếu không rõ ai là chủ trì, suy ra từ người điều hành, giao việc; không chắc thì để "dang_ban".
 - cap_nhat: chỉ gồm đầu việc có thông tin mới. Trường không đổi để chuỗi rỗng. Trường có đổi thì ghi đầy đủ nội dung mới, thay cho nội dung cũ.
 - viec_moi: chỉ việc được giao trong họp mà chưa có trong danh sách. Việc đã có, kể cả diễn đạt khác, thì dùng cap_nhat với id của nó. Không thêm lại việc trong danh sách đã bỏ.
@@ -102,13 +105,25 @@ export function ghepKetQua(hop, kq, tatCa, den = hop.loiThoai.length) {
   return boQua;
 }
 
+/** Trên Windows, bản cài npm là file .cmd mà Node không gọi thẳng được: tìm file chạy thật. */
+export function timClaude(bin, { nen = process.platform, env = process.env, co = fs.existsSync } = {}) {
+  if (nen !== 'win32' || bin !== 'claude') return [bin];
+  const w = path.win32;
+  const npm = env.APPDATA && w.join(env.APPDATA, 'npm', 'node_modules', '@anthropic-ai', 'claude-code');
+  const exe = [env.USERPROFILE && w.join(env.USERPROFILE, '.local', 'bin', 'claude.exe'), npm && w.join(npm, 'bin', 'claude.exe')].find((f) => f && co(f));
+  if (exe) return [exe];
+  const js = npm && w.join(npm, 'cli.js');
+  return js && co(js) ? [process.execPath, js] : [bin];
+}
+
 export function goiClaude(yeuCau, { bin = 'claude', model = 'sonnet', hanMs = 300_000 } = {}) {
   // Không cấp công cụ nào: lời thoại dù chứa gì cũng không thể khiến Claude chạy lệnh hay đọc file.
   const thamSo = ['-p', '--safe-mode', '--strict-mcp-config', '--tools', '', '--no-session-persistence', '--model', model,
     '--system-prompt', HUONG_DAN, '--output-format', 'json', '--json-schema', JSON.stringify(SCHEMA)];
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('ZOOM_')));
   return new Promise((ok, loi) => {
-    const p = spawn(bin, thamSo, { cwd: os.tmpdir(), env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
+    const [lenh, ...dau] = timClaude(bin);
+    const p = spawn(lenh, [...dau, ...thamSo], { cwd: os.tmpdir(), env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
     const ra = [];
     const err = [];
     const dongHo = setTimeout(() => { p.kill(); loi(new Error('Claude Code trả lời quá lâu, sẽ thử lại')); }, hanMs);
